@@ -1,0 +1,16 @@
+creating uni env : (includes conch, phikon, dinobloom, redDino)
+  - conda create -n uni
+  - git clone https://github.com/mahmoodlab/UNI.git
+  - pip install -e .
+
+
+creating virchow env: (includes provgigapath, biomeclip)
+  - conda create -n virchow python=3.11
+  - pip install torch torchvision timm==1.0.12
+  - pip install "open_clip_torch>=2.23.0"
+
+creating keep env: ()
+  - conda create -n keep python=3.11
+  - pip install timm==0.9.16
+  - pip install transformers==4.35.2
+  - pip install torchvision huggingface_hub safetensors
