@@ -8,7 +8,7 @@ from torch import nn
 from torchvision import transforms
 from timm.layers import SwiGLUPacked
 from PIL import Image
-from CONCH.conch.open_clip_custom import create_model_from_pretrained
+from .CONCH.conch.open_clip_custom import create_model_from_pretrained
 from transformers import AutoImageProcessor, AutoModel, AutoTokenizer
 
 
@@ -36,7 +36,7 @@ def build_uni():
     model = timm.create_model("hf-hub:MahmoodLab/UNI2-h", pretrained=True, **timm_kwargs)
     transform = create_transform(**resolve_data_config(model.pretrained_cfg, model=model))
     
-    model.eval()
+    
     
     print("UNI2 successfully created ....")
     return model, transform
@@ -49,7 +49,6 @@ def build_virchow():
     model = timm.create_model("hf-hub:paige-ai/Virchow2", pretrained=True, mlp_layer=SwiGLUPacked, act_layer=torch.nn.SiLU)
     transforms = create_transform(**resolve_data_config(model.pretrained_cfg, model=model))
     
-    model = model.eval()
     
     print("Virchow2 successfully created ....")
     return model, transforms
@@ -59,7 +58,7 @@ def build_virchow():
 def build_gigapath():
     from open_clip import create_model_from_pretrained, get_tokenizer
     model = timm.create_model("hf_hub:prov-gigapath/prov-gigapath", pretrained=True)
-    model.eval()
+    
 
     transform = transforms.Compose(
         [
@@ -77,7 +76,7 @@ def build_gigapath():
 #######   conch
 def build_conch():
     model, preprocess = create_model_from_pretrained('conch_ViT-B-16', "hf_hub:MahmoodLab/conch", hf_auth_token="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")
-    model.eval()
+    
 
     print("CONCH successfully created ....")
     return model, preprocess
@@ -88,7 +87,7 @@ def build_conch():
 def build_phikon():
     processor = AutoImageProcessor.from_pretrained("owkin/phikon-v2")
     model = AutoModel.from_pretrained("owkin/phikon-v2")
-    model.eval()
+    
     
     print("Phikon successfully created ....")
     return model, processor
@@ -121,10 +120,10 @@ def build_dinobloom(checkpoint_path):
     #     strict=False,
     # )
 
-    print("Missing keys:", missing)
-    print("Unexpected keys:", unexpected)
+    # print("Missing keys:", missing)
+    # print("Unexpected keys:", unexpected)
 
-    model.eval()
+    
 
     transform = transforms.Compose([
         transforms.Resize(
@@ -151,7 +150,7 @@ def build_reddino():
         transforms.Normalize(mean=[0.485, 0.456, 0.406],
                             std=[0.229, 0.224, 0.225]),
     ])
-    model.eval()
+    
 
     print("RedDINO-L successfully created ....")
     return model, transform
@@ -161,7 +160,7 @@ def build_biomedclip():
     from open_clip import create_model_from_pretrained, get_tokenizer
     model, preprocess = create_model_from_pretrained('hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224')
     tokenizer = get_tokenizer('hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224')
-    model.eval()
+    
 
     print("BiomedCLIP successfully created ....")
     return model, preprocess, tokenizer
@@ -170,7 +169,7 @@ def build_biomedclip():
 def build_keep():
     model = AutoModel.from_pretrained("Astaxanthin/KEEP", trust_remote_code=True)
     tokenizer = AutoTokenizer.from_pretrained("Astaxanthin/KEEP", trust_remote_code=True)
-    model.eval()
+    
     transform = transforms.Compose([
         transforms.Resize(size=224, interpolation=transforms.InterpolationMode.BICUBIC),
         transforms.CenterCrop(size=(224, 224)),
@@ -218,4 +217,4 @@ def model_constructor(model_name, **kwargs):
 #     )   # successful
 # model_constructor(model_name='reddino')   # successful
 # model_constructor(model_name='biomedclip')   # successful
-model_constructor(model_name='keep')   # successful
+# model_constructor(model_name='keep')   # successful
