@@ -1,6 +1,6 @@
 creating uni env : (includes conch, phikon, dinobloom, redDino)
   - conda create -n uni
-  - pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
+  - pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu130
   - git clone https://github.com/mahmoodlab/UNI.git
   - pip install -e .
 

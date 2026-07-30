@@ -8,7 +8,7 @@ from torch import nn
 from torchvision import transforms
 from timm.layers import SwiGLUPacked
 from PIL import Image
-from .CONCH.conch.open_clip_custom import create_model_from_pretrained
+import models.CONCH.conch.open_clip_custom as conch_buildup
 from transformers import AutoImageProcessor, AutoModel, AutoTokenizer
 
 
@@ -37,8 +37,9 @@ def build_uni():
     transform = create_transform(**resolve_data_config(model.pretrained_cfg, model=model))
     
     
-    
+    print("*"*12)
     print("UNI2 successfully created ....")
+    print("*"*12)
     return model, transform
 
 
@@ -49,8 +50,9 @@ def build_virchow():
     model = timm.create_model("hf-hub:paige-ai/Virchow2", pretrained=True, mlp_layer=SwiGLUPacked, act_layer=torch.nn.SiLU)
     transforms = create_transform(**resolve_data_config(model.pretrained_cfg, model=model))
     
-    
+    print("*"*12)
     print("Virchow2 successfully created ....")
+    print("*"*12)
     return model, transforms
 
 
@@ -69,17 +71,21 @@ def build_gigapath():
         ]
     )
 
+    print("*"*12)
     print("ProvGigaPath successfully created ....")
+    print("*"*12)
     return model, transform
 
 
 #######   conch
 def build_conch():
-    model, preprocess = create_model_from_pretrained('conch_ViT-B-16', "hf_hub:MahmoodLab/conch", hf_auth_token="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")
+    model, preprocess = conch_buildup.create_model_from_pretrained('conch_ViT-B-16', "hf_hub:MahmoodLab/conch", hf_auth_token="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")
+    tokenizer = conch_buildup.get_tokenizer()
     
-
+    print("*"*12)
     print("CONCH successfully created ....")
-    return model, preprocess
+    print("*"*12)
+    return model, tokenizer, preprocess
 
 
 
@@ -88,8 +94,9 @@ def build_phikon():
     processor = AutoImageProcessor.from_pretrained("owkin/phikon-v2")
     model = AutoModel.from_pretrained("owkin/phikon-v2")
     
-    
+    print("*"*12)
     print("Phikon successfully created ....")
+    print("*"*12)
     return model, processor
 
 
@@ -138,21 +145,25 @@ def build_dinobloom(checkpoint_path):
         ),
     ])
 
+    print("*"*12)
     print("DinoBloom-L successfully created ....")
+    print("*"*12)
     return model, transform
 
 #######   reddino  
 def build_reddino():
     model = timm.create_model("hf_hub:Snarcy/RedDino-large", pretrained=True)
     transform = transforms.Compose([
-        transforms.Resize((224, 224)),
+        transforms.Resize((518, 518)),
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485, 0.456, 0.406],
                             std=[0.229, 0.224, 0.225]),
     ])
     
 
+    print("*"*12)
     print("RedDINO-L successfully created ....")
+    print("*"*12)
     return model, transform
 
 #######   biomedclip  
@@ -161,9 +172,10 @@ def build_biomedclip():
     model, preprocess = create_model_from_pretrained('hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224')
     tokenizer = get_tokenizer('hf-hub:microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224')
     
-
+    print("*"*12)
     print("BiomedCLIP successfully created ....")
-    return model, preprocess, tokenizer
+    print("*"*12)
+    return model, tokenizer, preprocess
 
 #######   keep  
 def build_keep():
@@ -177,8 +189,10 @@ def build_keep():
         transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225))
     ])
 
+    print("*"*12)
     print("KEEP successfully created ....")
-    return model, transform, tokenizer
+    print("*"*12)
+    return model, tokenizer, transform
 
 
 

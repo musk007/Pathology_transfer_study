@@ -1,14 +1,35 @@
-model:
-  name: dinobloom
-  type: image
-  checkpoint_path: /home/roba.majzoub/research/AgenticHematology/DinoBloom-L.pth
+models:
+  # - name: dinobloom
+  #   type: image
+  #   checkpoint_path: /home/roba.majzoub/research/AgenticHematology/DinoBloom-L.pth
+
+  # - name: uni
+  #   type: image
+
+  # - name: redDino
+  #   type: image
+
+  # - name: conch
+  #   type: vlm
+
+  # - name: phikon
+  #   type: image
+
+  # - name: virchow
+  #   type: image
+
+  # - name: gigapath
+  #   type: image
+
+  - name: biomedclip
+    type: vlm
 
 dataset:
   key: acevedo
   data_root: /l/users/roba.majzoub/scale/cell-level
 
 output:
-  file: /l/users/roba.majzoub/scale/features/dinobloom_acevedo.pt
+  directory: /l/users/roba.majzoub/scale/features/
 
 extraction:
   batch_size: 32

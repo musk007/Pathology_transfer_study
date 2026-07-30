@@ -3,8 +3,9 @@ import os
 from PIL import Image
 from torch.utils.data import Dataset
 from torchvision import transforms
-from preprocess import prepareData
+from .preprocess import prepareData
 import pandas as pd
+import torch
 
 SUFFIX = {
     "acevedo":"acevedo/PBC_dataset_normal_DIB",
@@ -29,66 +30,36 @@ class pathologyDataset(Dataset):
         else:
             print("Data csv file present, no need for preprocessing")
 
-        data_info = pd.read_csv(output_file)
+        self.data_info = pd.read_csv(output_file)
 
-        if dataset_key in ["helmholtz", "lld"]:
-            self.image_paths = [
-                os.path.join(
-                    image_root, 
-                    data_info.iloc[i]["class"], 
-                    data_info.iloc[i]["patient"], 
-                    data_info.iloc[i]["image"]
-                    ) 
-                for i in range(len(data_info))]
-        else:
-            pass
-            
-        self.labels = data_info["class"].tolist()
         self.transform = transform
 
     def __len__(self):
-        return len(self.image_paths)
+        return len(self.data_info)
 
     def __getitem__(self, index):
-        image_path = self.image_paths[index]
+        image_path = self.data_info.iloc[index]["image"]
         image = Image.open(image_path).convert("RGB")
 
         if self.transform is not None:
             image = self.transform(image)
 
+            if hasattr(image, "pixel_values"):
+                image = image.pixel_values
+            elif isinstance(image, dict) and "pixel_values" in image:
+                image = image["pixel_values"]
+
+            if isinstance(image, list):
+                image = image[0]
+
+            if isinstance(image, torch.Tensor):
+                image = image.squeeze(0)
 
         return {
             "image": image,
-            "label": self.labels[index],
+            "label": self.data_info.iloc[index]["class"],
             "image_path": image_path,
+            "caption": self.data_info.iloc[index]["caption"],
+            "patient": self.data_info.iloc[index]["patient"],
+            "index": index,
         }
-
-transform = transforms.Compose([
-        transforms.Resize(size=224, interpolation=transforms.InterpolationMode.BICUBIC),
-        transforms.CenterCrop(size=(224, 224)),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225))
-    ])
-
-
-
-data_root = "/l/users/roba.majzoub/scale/cell-level"
-# image_root = os.path.join(data_root, "acevedo/PBC_dataset_normal_DIB")
-# prepareData(
-#     "acevedo",
-#     data_root=image_root,
-#     dataset_name="acevedo",
-#     output_dir=os.path.join(data_root, "acevedo"),
-# )
-
-
-# image_root = os.path.join(data_root, "helmholtz/data")
-# prepareData(
-#     "helmholtz",
-#     data_root=image_root,
-#     dataset_name="helmholtz",
-#     output_dir=os.path.join(data_root, "helmholtz"),
-# )
-# csv_file_path = "/l/users/roba.majzoub/scale/cell-level/helmholtz/helmholtz.csv"
-# helmholtz_data = pathologyDataset("helmholtz", data_root)
-helmholtz_data = pathologyDataset("acevedo", data_root)
