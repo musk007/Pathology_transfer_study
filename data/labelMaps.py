@@ -8,6 +8,13 @@ would silently renumber whenever a split happens to be missing a rare value.
 This file is the single source of truth for the appendix table in the paper.
 """
 
+# ----------------------------------------------------------------- MLL Helmholtz 
+HELMHOLTZ_DIFF_COLS = [
+    "pb_myeloblast", "pb_promyelocyte", "pb_myelocyte", "pb_metamyelocyte",
+    "pb_neutrophil_band", "pb_neutrophil_segmented", "pb_eosinophil",
+    "pb_basophil", "pb_monocyte", "pb_lymph_typ", "pb_lymph_atyp_react",
+    "pb_lymph_atyp_neopl", "pb_other",
+]
 # ----------------------------------------------------------------- WBCAtt
 #
 # `nil` in granule_type / granule_colour means the structure is genuinely
@@ -37,9 +44,57 @@ WBCATT_LABEL_MAPS = {
 WBCATT_ATTRS = list(WBCATT_LABEL_MAPS)
 
 WBCATT_CLASS_MAP = {
-    "basophil": 0, "eosinophil": 1, "lymphocyte": 2,
-    "monocyte": 3, "neutrophil": 4,
+    "basophil": 0, 
+    "eosinophil": 1, 
+    "lymphocyte": 2,
+    "monocyte": 3, 
+    "neutrophil": 4,
 }
+ACEVEDO_CLASS_MAP = {
+    "basophil": 0, 
+    "eosinophil": 1, 
+    "lymphocyte": 2,
+    "monocyte": 3, 
+    "neutrophil": 4,
+    "erythroblast": 5,
+    "ig": 6,
+    "platelet": 7
+}
+
+ACEVEDO_label_MAP = {
+    "BA": "basophil", 
+    "EO": "eosinophil", 
+    "LY": "lymphocyte",
+    "MO": "monocyte", 
+    "SNE": "neutrophil",
+    "BNE": "neutrophil",
+    "NEUTROPHIL": "neutrophil",
+    "ERB": "erythroblast",
+    "MMY": "ig",
+    "MY": "ig",
+    "PMY": "ig",
+    "PLATELET": "platelet"
+}
+
+MATEK_CLASS_MAP = {
+    "BAS": "basophil",
+    "EBO": "erythroblast",
+    "EOS": "eosinophil",
+    "KSC": "smudge_cell",
+    "LYA": "lymphocyte_atypical",
+    "LYT": "lymphocyte_typical",
+    "MMZ": "metamyelocyte",
+    "MOB": "monoblast",
+    "MON": "monocyte",
+    "MYB": "myelocyte",
+    "MYO": "myeloblast",
+    "NGB": "neutrophil_band",
+    "NGS": "neutrophil_segmented",
+    "PMB": "promyelocyte_bilobed",
+    "PMO": "promyelocyte",
+}
+
+
 
 # Attributes whose appearance depends on the staining protocol. Useful for
 # separating stain-driven from structure-driven transfer failures.
