@@ -1,14 +1,20 @@
 import timm
-
+import sys, os
+CELLVIT = os.path.join(os.path.dirname(__file__), "CellViT")
+sys.path.insert(0, CELLVIT)
 from timm.data import resolve_data_config
 from timm.data.transforms_factory import create_transform
 from huggingface_hub import login
 import torch
-from torch import nn
 from torchvision import transforms
 from timm.layers import SwiGLUPacked
 from PIL import Image
-import models.CONCH.conch.open_clip_custom as conch_buildup
+import encoders.CONCH.conch.open_clip_custom as conch_buildup
+# import models.CONCH.conch.open_clip_custom as conch_buildup
+import torch.nn as nn
+
+from models.segmentation.cell_segmentation.cellvit import CellViTSAM
+from utils.tools import unflatten_dict
 from transformers import AutoImageProcessor, AutoModel, AutoTokenizer
 
 
@@ -39,6 +45,7 @@ def build_uni():
     
     print("*"*12)
     print("UNI2 successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
     print("*"*12)
     return model, transform
 
@@ -52,6 +59,7 @@ def build_virchow():
     
     print("*"*12)
     print("Virchow2 successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
     print("*"*12)
     return model, transforms
 
@@ -73,6 +81,7 @@ def build_gigapath():
 
     print("*"*12)
     print("ProvGigaPath successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
     print("*"*12)
     return model, transform
 
@@ -84,6 +93,7 @@ def build_conch():
     
     print("*"*12)
     print("CONCH successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
     print("*"*12)
     return model, tokenizer, preprocess
 
@@ -96,6 +106,7 @@ def build_phikon():
     
     print("*"*12)
     print("Phikon successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
     print("*"*12)
     return model, processor
 
@@ -147,6 +158,7 @@ def build_dinobloom(checkpoint_path):
 
     print("*"*12)
     print("DinoBloom-L successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
     print("*"*12)
     return model, transform
 
@@ -163,6 +175,7 @@ def build_reddino():
 
     print("*"*12)
     print("RedDINO-L successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
     print("*"*12)
     return model, transform
 
@@ -174,6 +187,7 @@ def build_biomedclip():
     
     print("*"*12)
     print("BiomedCLIP successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
     print("*"*12)
     return model, tokenizer, preprocess
 
@@ -191,8 +205,109 @@ def build_keep():
 
     print("*"*12)
     print("KEEP successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
     print("*"*12)
     return model, tokenizer, transform
+
+
+#######   h-optimus-1  
+def build_optimus():
+    model = timm.create_model(
+        "hf-hub:bioptimus/H-optimus-1", pretrained=True, init_values=1e-5, dynamic_img_size=False
+    )
+    
+    transform = transforms.Compose([
+        transforms.ToTensor(),
+        transforms.Normalize(
+            mean=(0.707223, 0.578729, 0.703617), 
+            std=(0.211883, 0.230117, 0.177517)
+        ),
+    ])
+
+    print("*"*12)
+    print("H-Optimus-1 successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
+    print("*"*12)
+    return model, transform
+
+
+#######   cellViT
+class CellViTEncoder(nn.Module):
+    def __init__(self, cellvit_model):
+        super().__init__()
+        self.model = cellvit_model
+
+    def forward(self, images):
+        outputs = self.model(images, retrieve_tokens=True)
+
+        # Deepest encoder feature map
+        tokens = outputs["tokens"][-1]
+
+        # [B, C, H, W] -> [B, C]
+        if tokens.ndim == 4:
+            tokens = tokens.mean(dim=(2, 3))
+
+        # [B, N, C] -> [B, C]
+        elif tokens.ndim == 3:
+            tokens = tokens.mean(dim=1)
+
+        return tokens
+        
+def build_cellvit(checkpoint_path):
+    checkpoint = torch.load(checkpoint_path, map_location="cpu")
+    config = unflatten_dict(checkpoint["config"], ".")
+
+    model = CellViTSAM(
+        model_path=None,
+        num_nuclei_classes=config["data"]["num_nuclei_classes"],
+        num_tissue_classes=config["data"]["num_tissue_classes"],
+        vit_structure=config["model"]["backbone"],
+        regression_loss=config["model"].get("regression_loss", False),
+    )
+
+    model.load_state_dict(checkpoint["model_state_dict"])
+    model = CellViTEncoder(model)
+
+    mean = config.get("transformations", {}).get(
+        "normalize", {}
+    ).get("mean", (0.5, 0.5, 0.5))
+
+    std = config.get("transformations", {}).get(
+        "normalize", {}
+    ).get("std", (0.5, 0.5, 0.5))
+
+    transform = transforms.Compose([
+        transforms.Resize((1024, 1024)),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=mean, std=std),
+    ])
+    # device = ('cuda' if torch.cuda.is_available() else 'cpu')
+    # model.to(device)
+
+    print("*"*12)
+    print("CellViT encoder successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
+    print("*"*12)
+    return model, transform
+
+def build_medgemma():
+    from transformers import AutoModelForImageTextToText
+
+    model_id = "google/medgemma-1.5-4b-it"
+
+    whole_model = AutoModelForImageTextToText.from_pretrained(
+        model_id,
+        torch_dtype=torch.bfloat16,
+        device_map="auto",
+    )
+    processor = AutoProcessor.from_pretrained(model_id)
+    model = whole_model.model.vision_tower
+
+    print("*"*12)
+    print("MedGemma1.5 successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
+    print("*"*12)
+    return model, transform
 
 
 
@@ -207,6 +322,9 @@ MODEL_REGISTRY = {
     "dinobloom": build_dinobloom,
     "reddino": build_reddino,
     "biomedclip": build_biomedclip,
+    "optimus": build_optimus,
+    "cellvit": build_cellvit,
+    "medgemma": build_medgemma
 }
 
 def model_constructor(model_name, **kwargs):
@@ -227,8 +345,13 @@ def model_constructor(model_name, **kwargs):
 # model_constructor(model_name='phikon')   # successful
 # model_constructor(
 #     model_name='dinobloom', 
-#     checkpoint_path="/home/roba.majzoub/research/AgenticHematology/DinoBloom-L.pth"
+#     checkpoint_path="/home/roba.majzoub/research/scale/models/checkpoints/DinoBloom-L.pth"
 #     )   # successful
 # model_constructor(model_name='reddino')   # successful
 # model_constructor(model_name='biomedclip')   # successful
 # model_constructor(model_name='keep')   # successful
+# model_constructor(model_name='optimus')   # successful
+# model_constructor(model_name='cellvit', 
+#                     checkpoint_path="/home/roba.majzoub/research/scale/models/checkpoints/CellViT-SAM-H-x40.pth"
+#                     )   # successful
+# model_constructor(model_name='medgemma')   # successful

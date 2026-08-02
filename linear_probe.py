@@ -1,0 +1,125 @@
+import os
+import glob
+import argparse
+import numpy as np
+import pandas as pd
+import torch
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GridSearchCV, StratifiedGroupKFold, StratifiedKFold
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import make_pipeline
+from sklearn.metrics import balanced_accuracy_score, f1_score
+
+# use it to determine the best regularizatioon strength per encoder 
+# (smaller is stronger regularization, and larger is weaker regularization)
+C_GRID = [1e-3, 1e-2, 1e-1, 1, 10, 100]      # same grid for every encoder
+
+
+def load(path):
+    d = torch.load(path, map_location="cpu")
+    X = d.get("features", d.get("image_features")).float().numpy()
+    return {
+        "X": X,
+        "y": np.array([str(l) for l in d["labels"]]),
+        "groups": np.array([str(p) for p in d.get("patients", [""] * len(X))]),
+        "splits": np.array([str(s) for s in d.get("splits", [""] * len(X))]),
+        "folds": np.array(d.get("folds", [-1] * len(X))),
+    }
+ 
+ 
+def inner_cv(groups, n_splits=4, seed=0):
+    """Patient-wise when patient ids exist, plain stratified otherwise."""
+    if len(set(groups)) > n_splits and any(g not in ("", "nan") for g in groups):
+        return StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+    return StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+
+
+def probe(X_tr, y_tr, g_tr, X_te, y_te, seed=0):
+    """C is tuned inside the training data only; test is touched once."""
+    pipe = make_pipeline(
+        StandardScaler(),
+        LogisticRegression(max_iter=5000, class_weight="balanced"),
+    )
+    cv = inner_cv(g_tr, seed=seed)
+    search = GridSearchCV(
+        pipe,
+        {"logisticregression__C": C_GRID},
+        cv=cv,
+        scoring="balanced_accuracy",
+        n_jobs=-1,
+    )
+    fit_kwargs = {"groups": g_tr} if isinstance(cv, StratifiedGroupKFold) else {}
+    search.fit(X_tr, y_tr, **fit_kwargs)
+ 
+    pred = search.predict(X_te)
+    return {
+        "balanced_acc": balanced_accuracy_score(y_te, pred),
+        "macro_f1": f1_score(y_te, pred, average="macro"),
+        "best_C": search.best_params_["logisticregression__C"],
+        "n_train": len(y_tr),
+        "n_test": len(y_te),
+    }
+
+
+def evaluate(path, seed=0):
+    """One row per fold (fold datasets) or one row total (split datasets)."""
+    d = load(path)
+    name = os.path.basename(path).replace(".pt", "")
+    model, dataset = name.split("_", 1)
+    rows = []
+ 
+    if (d["folds"] >= 0).any():                       # breakhis, databiox, helmholtz
+        for k in sorted(set(d["folds"][d["folds"] >= 0])):
+            te = d["folds"] == k
+            tr = ~te
+            r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
+                      d["X"][te], d["y"][te], seed)
+            rows.append({"model": model, "dataset": dataset, "fold": int(k), **r})
+ 
+    elif (d["splits"] == "test").any():                # acevedo, wbc_attr, lld
+        tr = np.isin(d["splits"], ["train", "val"])
+        te = d["splits"] == "test"
+        r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
+                  d["X"][te], d["y"][te], seed)
+        rows.append({"model": model, "dataset": dataset, "fold": -1, **r})
+ 
+    else:                                              # no split -> 5-fold CV
+        cv = inner_cv(d["groups"], n_splits=5, seed=seed)
+        arg = (d["X"], d["y"], d["groups"]) if isinstance(cv, StratifiedGroupKFold) \
+            else (d["X"], d["y"])
+        for k, (tr, te) in enumerate(cv.split(*arg)):
+            r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
+                      d["X"][te], d["y"][te], seed)
+            rows.append({"model": model, "dataset": dataset, "fold": k, **r})
+ 
+    return rows
+ 
+ 
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--features_dir", required=True)
+    p.add_argument("--out_dir", default="probe_results")
+    p.add_argument("--seed", type=int, default=0)
+    args = p.parse_args()
+ 
+    os.makedirs(args.out_dir, exist_ok=True)
+    rows = []
+    for path in sorted(glob.glob(os.path.join(args.features_dir, "*.pt"))):
+        name = os.path.basename(path).replace(".pt", "")
+        out_file = os.path.join(args.out_dir, f"{name}.csv")
+
+        if os.path.isfile(out_file):
+            print(f"skipping {name}, already probed")
+            rows.extend(pd.read_csv(out_file).to_dict("records"))
+            continue
+
+        print(f"probing {name}")
+        try:
+            r = evaluate(path, args.seed)
+            pd.DataFrame(r).to_csv(out_file, index=False)
+            rows.extend(r)
+        except Exception as e:
+            print(f"  FAILED: {type(e).__name__}: {e}")
+
+    df = pd.DataFrame(rows)
+    df.to_csv(os.path.join(args.out_dir, "all_results.csv"), index=False)

@@ -5,13 +5,22 @@ creating uni env : (includes conch, phikon, dinobloom, redDino)
   - pip install -e .
 
 
-creating virchow env: (includes provgigapath, biomeclip)
+creating virchow env: (includes provgigapath, biomeclip, h-optimus, conch, phikon, dinobloom, redDino, uni)
   - conda create -n virchow python=3.11
   - pip install torch torchvision timm==1.0.12
   - pip install "open_clip_torch>=2.23.0"
+  - pip install scipy
+  - pip install opencv-python
+  - pip install scikit-image
+  - pip install numba
 
 creating keep env: ()
   - conda create -n keep python=3.11
   - pip install timm==0.9.16
   - pip install transformers==4.35.2
   - pip install torchvision huggingface_hub safetensors
+
+
+creating medgemma env: ()
+  - conda create -n medgemma python=3.11
+  - pip install -U transformers

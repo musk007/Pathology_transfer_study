@@ -93,8 +93,14 @@ MATEK_CLASS_MAP = {
     "PMB": "promyelocyte_bilobed",
     "PMO": "promyelocyte",
 }
-
-
+DATABIOX_GRADE_MAP = {"BC_IDC_Grade_1": 0, "BC_IDC_Grade_2": 1, "BC_IDC_Grade_3": 2}
+PANNUKE_CLASSES = {
+    0: "neoplastic",
+    1: "inflammatory",
+    2: "connective",
+    3: "dead",
+    4: "epithelial",
+}
 
 # Attributes whose appearance depends on the staining protocol. Useful for
 # separating stain-driven from structure-driven transfer failures.
@@ -147,7 +153,3 @@ def label_table():
         vals = ", ".join(f"{v}: {k}" for k, v in sorted(m.items(), key=lambda kv: kv[1]))
         lines.append(f"| {a} | {vals} |")
     return "\n".join(lines)
-
-
-if __name__ == "__main__":
-    print(label_table())

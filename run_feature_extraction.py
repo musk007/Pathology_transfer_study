@@ -4,13 +4,12 @@ import torch
 import os
 import gc
 
-from models.model_library import model_constructor
-from data.data_library import pathologyDataset
+from encoders.model_library import model_constructor
+from data.data_library import PathologyDataset
 from feature_extraction import (
     extract_image_features,
     extract_vlm_features,
 )
-
 parser = argparse.ArgumentParser()
 parser.add_argument(
     "--config",
@@ -18,16 +17,35 @@ parser.add_argument(
     required=True,
     help="Path to the YAML configuration file",
 )
+
+parser.add_argument("--overwrite", action="store_true",
+                    help="Re-extract even if the .pt already exists")
 args = parser.parse_args()
 
 with open(args.config, "r") as file:
     config = yaml.safe_load(file)
 
 
-dataset_key = config["dataset"]["key"]
-data_root = config["dataset"]["data_root"]
+
+data_root = config["data"]["data_root"]
+datasets_cfg = config["data"]["datasets"]
 output_dir = config["output"]["directory"]
-device = torch.device(config["extraction"]["device"])
+ 
+extraction = config["extraction"]
+device = torch.device(extraction["device"]
+                      if torch.cuda.is_available() else "cpu")
+ 
+ 
+
+def tag(ds_cfg):
+    """Unique name per dataset view, so lld_cell and lld_tile do not collide."""
+    parts = [ds_cfg["key"]]
+    for field in ["level", "split"]:
+        if ds_cfg.get(field):
+            parts.append(str(ds_cfg[field]))
+    if ds_cfg.get("fold") is not None:
+        parts.append(f"fold{ds_cfg['fold']}-{ds_cfg.get('fold_mode', 'test')}")
+    return "_".join(parts)
 
 for model_config in config["models"]:
     model_name = model_config["name"]
@@ -39,55 +57,54 @@ for model_config in config["models"]:
     if checkpoint_path:
         model_kwargs["checkpoint_path"] = checkpoint_path
 
+    tokenizer = None
     if model_type == "image":
-        model, transform = model_constructor(
-            model_name=model_name,
-            **model_kwargs,
-        )
-
+        model, transform = model_constructor(model_name=model_name, **model_kwargs)
     elif model_type == "vlm":
-        model, tokenizer, transform = model_constructor(
-            model_name=model_name,
-            **model_kwargs,
-        )
-
+        model, tokenizer, transform = model_constructor(model_name=model_name,
+                                                        **model_kwargs)
     else:
         raise ValueError(f"Unsupported model type: {model_type}")
+    for ds_cfg in datasets_cfg:
+        output_file = os.path.join(output_dir, f"{model_name}_{tag(ds_cfg)}.pt")
 
-    dataset = pathologyDataset(
-        dataset_key=dataset_key,
-        data_root=data_root,
-        transform=transform,
-    )
+        if os.path.isfile(output_file) and not args.overwrite:
+            print(f"Skipping, already extracted: {output_file}")
+            continue
 
-    output_file = os.path.join(
-        output_dir,
-        f"{model_name}_{dataset_key}.pt",
-    )
+        dataset = PathologyDataset(
+            dataset_key=ds_cfg["key"],
+            data_root=data_root,
+            level=ds_cfg.get("level"),
+            split=ds_cfg.get("split"),
+            fold=ds_cfg.get("fold"),
+            fold_mode=ds_cfg.get("fold_mode", "test"),
+            max_bag_size=ds_cfg.get("max_bag_size"),
+            transform=transform,
+        )
+        print(f"\n{model_name} | {tag(ds_cfg)} | {len(dataset)} samples")
 
-    if model_type == "image":
-        extract_image_features(
+        common = dict(
             model=model,
             model_name=model_name,
             dataset=dataset,
             output_file=output_file,
-            batch_size=config["extraction"]["batch_size"],
-            num_workers=config["extraction"]["num_workers"],
+            batch_size=extraction["batch_size"],
+            num_workers=extraction["num_workers"],
             device=device,
+            overwrite=args.overwrite,
         )
 
-    else:
-        extract_vlm_features(
-            model=model,
-            model_name=model_name,
-            tokenizer=tokenizer,
-            dataset=dataset,
-            output_file=output_file,
-            batch_size=config["extraction"]["batch_size"],
-            num_workers=config["extraction"]["num_workers"],
-            device=device,
-        )
+        if model_type == "image":
+            extract_image_features(**common,
+                                bag_pool=extraction.get("bag_pool", "mean"))
+        else:
+            extract_vlm_features(tokenizer=tokenizer, **common)
 
-    del model, dataset
+        del dataset
+        gc.collect()
+    
+    model.cpu()
+    del model
     torch.cuda.empty_cache()
     gc.collect()

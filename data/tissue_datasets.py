@@ -1,0 +1,340 @@
+
+"""Tissue-level dataset preprocessing functions."""
+ 
+import os
+import re
+import h5py
+import numpy as np
+import pandas as pd
+from PIL import Image
+from tqdm import tqdm
+ 
+from data.labelMaps import DATABIOX_GRADE_MAP, PANNUKE_CLASSES
+
+# ----------------------------   Helper functions    ----------------------------
+
+def extract_patches(data_root, splits=("train", "valid", "test")):
+    for split in splits:
+        x_path = os.path.join(data_root, f"camelyonpatch_level_2_split_{split}_x.h5")
+        y_path = os.path.join(data_root, f"camelyonpatch_level_2_split_{split}_y.h5")
+ 
+        fx = h5py.File(x_path, "r")
+        fy = h5py.File(y_path, "r")
+        images = fx["x"]
+        labels = np.array(fy["y"]).reshape(-1)      # (N,1,1,1) -> (N,)
+ 
+        # make the output folders once
+        for clss in ["normal", "tumor"]:
+            os.makedirs(os.path.join(data_root, "patches", split, clss), exist_ok=True)
+ 
+        print(f"{split}: {len(images)} patches")
+        for i in tqdm(range(len(images)), desc=split):
+            clss = "tumor" if labels[i] == 1 else "normal"
+            out_path = os.path.join(data_root, "patches", split, clss,
+                                    f"{split}_{i:06d}.png")
+            if not os.path.exists(out_path):
+                Image.fromarray(images[i]).save(out_path)
+ 
+        fx.close()
+        fy.close()
+ 
+    print("done")
+ 
+ 
+CROP_SIZE = 64          # pixels; 16 um at PanNuke's 0.25 um/px
+MIN_AREA = 20           # skip tiny fragments
+def crop_nucleus(image, cy, cx, size):
+    """Fixed-size crop centred on (cy, cx), zero-padded at the borders."""
+    half = size // 2
+    h, w = image.shape[:2]
+    out = np.zeros((size, size, 3), dtype=image.dtype)
+ 
+    y0, y1 = max(0, cy - half), min(h, cy + half)
+    x0, x1 = max(0, cx - half), min(w, cx + half)
+    out[y0 - (cy - half):y1 - (cy - half), x0 - (cx - half):x1 - (cx - half)] = \
+        image[y0:y1, x0:x1]
+    return out
+# -------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------
+
+# ------------------------   Preprocessing functions    ------------------------
+
+# ----------------  BreakHist
+BREAKHIS_NAME_RE = re.compile(r"(\d{2})-(\d+[A-Z]*)-(\d+)-(\d+)$")
+def process_breakhis(data_root, dataset_name, dataset_df, label_type, **kwargs):
+    rows = []
+    images_root = os.path.join(data_root, "breakhist")
+    for tumor_class in ["benign", "malignant"]:
+        sob_root = os.path.join(images_root, tumor_class, "SOB")
+ 
+        for tumor_type in sorted(os.listdir(sob_root)):
+            type_path = os.path.join(sob_root, tumor_type)
+            for dirpath, _, filenames in os.walk(type_path):
+                for img in sorted(filenames):
+                    stem = os.path.splitext(img)[0]
+                    m = BREAKHIS_NAME_RE.search(stem)
+                    year, slide_id, magnification, seq = m.groups()
+                    patient = f"{year}-{slide_id}"
+                    rows.append({
+                        "dataset": dataset_name,
+                        "image": os.path.abspath(os.path.join(dirpath, img)),
+                        "class": tumor_class,                # benign / malignant
+                        "class_id": 0 if tumor_class == "benign" else 1,
+                        "tumor_type": tumor_type,            # 8-way label
+                        "label_type": label_type,
+                        "split": "",
+                        "patient_wise": 1,
+                        "patient": patient,
+                        "caption": f"an H&E image patch of {tumor_class} breast tissue "
+                                   f"({tumor_type.replace('_', ' ')})",
+                        "magnification": f"{magnification}x",
+                        "stain": "H&E",
+                    })
+ 
+    df = pd.concat([dataset_df, pd.DataFrame(rows)], ignore_index=True)
+    # 5-fold splits: whole patients go into one fold, stratified by benign/malignant
+    from sklearn.model_selection import StratifiedGroupKFold
+    df["fold"] = -1
+    sgkf = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=0)
+    for fold, (_, test_idx) in enumerate(sgkf.split(df, df["class"], df["patient"])):
+        df.loc[test_idx, "fold"] = fold
+ 
+    # sanity check: no patient may appear in more than one fold
+    per_patient = df.groupby("patient")["fold"].nunique()
+    leaked = per_patient[per_patient > 1]
+    if len(leaked):
+        print(f"WARNING: {len(leaked)} patients span multiple folds")
+ 
+    print(f"\n{len(df)} images, {df['patient'].nunique()} patients, ")
+    print("\ntumor type x magnification:")
+    print(pd.crosstab(df["tumor_type"], df["magnification"]))
+    print("\npatients per fold:")
+    print(df.groupby("fold")["patient"].nunique())
+    print("\nclass balance per fold:")
+    print(pd.crosstab(df["fold"], df["class"]))
+ 
+    return {"": df}
+# -------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------
+
+# ----------------  PatchCamelyon
+def process_patchcamelyon(data_root, dataset_name, dataset_df, label_type, **kwargs):
+    rows = []
+    for split in ["train", "valid", "test"]:
+        meta_path = os.path.join(
+            data_root, f"camelyonpatch_level_2_split_{split}_meta.csv")
+        meta = pd.read_csv(meta_path)
+ 
+        for clss in ["normal", "tumor"]:
+            patch_dir = os.path.join(data_root, "patches", split, clss)
+ 
+            for img in tqdm(sorted(os.listdir(patch_dir)), desc=f"pcam/{split}/{clss}"):
+ 
+                # filename is {split}_{index}.png, index = row in the meta csv
+                index = int(os.path.splitext(img)[0].split("_")[-1])
+                r = meta.iloc[index]
+                label = 1 if clss == "tumor" else 0
+ 
+                rows.append({
+                    "dataset": dataset_name,
+                    "image": os.path.abspath(os.path.join(patch_dir, img)),
+                    "class": clss,
+                    "class_id": label,
+                    "label_type": label_type,
+                    "split": split,
+                    "patient_wise": 1,
+                    "patient": r["wsi"],           # e.g. camelyon16_test_032
+                    "caption": "an H&E image patch of lymph node tissue with "
+                               + ("metastatic tumor" if label else "no tumor"),
+                    "coord_x": r["coord_x"],
+                    "coord_y": r["coord_y"],
+                    "tumor_patch": r["tumor_patch"],
+                    "center_tumor_patch": r["center_tumor_patch"],
+                    "magnification": "10x",        # level 2, ~1 um/px
+                    "stain": "H&E",
+                })
+ 
+    df = pd.concat([dataset_df, pd.DataFrame(rows)], ignore_index=True)
+ 
+    print(f"\n{len(df)} patches, {df['patient'].nunique()} slides")
+    print("\nclass per split:\n", pd.crosstab(df["split"], df["class"]))
+ 
+    # check whether the official splits share slides
+    by_split = df.groupby("split")["patient"].apply(set)
+    for a in by_split.index:
+        for b in by_split.index:
+            if a < b:
+                shared = by_split[a] & by_split[b]
+                if shared:
+                    print(f"NOTE: {len(shared)} slides shared between {a} and {b}")
+ 
+    return {"": df}
+# -------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------
+
+
+# ----------------  DataBiox
+def process_databiox(data_root, dataset_name, dataset_df, label_type, **kwargs):
+    """Expects grade folders at the top level, images inside (any depth)."""
+    images_root = os.path.join(data_root, "databiox")
+ 
+    rows = []
+    for grade_dir in sorted(os.listdir(images_root)):
+    
+        grade_path = os.path.join(images_root, grade_dir)
+        
+ 
+        key = grade_dir.strip()
+      
+        grade_id = DATABIOX_GRADE_MAP[key]
+        grade_name = ["grade_I", "grade_II", "grade_III"][grade_id]
+ 
+ 
+        # images may sit directly in the grade folder or one level deeper
+        for dirpath, _, filenames in os.walk(grade_path):
+            for img in sorted(filenames):
+                # breakpoint()
+                parts = os.path.splitext(img)[0].split("_")
+ 
+                # magnification is the token ending in 'x'
+                magnification = ""
+                for p in parts:
+                    if p.lower().endswith("x") and p[:-1].isdigit():
+                        magnification = p.lower()
+ 
+                # patient = the pathology archive number (4th token per the paper)
+                patient = parts[3] if len(parts) > 3 else parts[0]
+ 
+                rows.append({
+                    "dataset": dataset_name,
+                    "image": os.path.abspath(os.path.join(dirpath, img)),
+                    "class": grade_name,
+                    "class_id": grade_id,
+                    "label_type": label_type,
+                    "split": "",
+                    "patient_wise": 1,
+                    "patient": patient,
+                    "caption": f"an H&E image patch of {grade_name.replace('_', ' ')} "
+                               f"invasive ductal carcinoma",
+                    "magnification": magnification,
+                    "stain": "H&E",
+                })
+ 
+    df = pd.concat([dataset_df, pd.DataFrame(rows)], ignore_index=True)
+   
+ 
+    # 5-fold patient-wise splits, stratified by grade
+    from sklearn.model_selection import StratifiedGroupKFold
+    df["fold"] = -1
+    sgkf = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=0)
+    for fold, (_, test_idx) in enumerate(sgkf.split(df, df["class"], df["patient"])):
+        df.loc[test_idx, "fold"] = fold
+ 
+    print(f"\n{len(df)} images, {df['patient'].nunique()} patients")
+    print("\ngrade x magnification:")
+    print(pd.crosstab(df["class"], df["magnification"]))
+    print("\npatients per grade:")
+    print(df.groupby("class")["patient"].nunique())
+ 
+    return {"": df}
+# -------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------
+
+# ----------------  PanNuke
+def process_pannuke(data_root, dataset_name, dataset_df, label_type,
+                    output_dir=None, crop_size=64, min_area=20, **kwargs):
+    image_root = os.path.join(data_root, "PanNuke")
+    crop_root = os.path.join(output_dir or image_root, "nucleus_crops")
+    for name in PANNUKE_CLASSES.values():
+        os.makedirs(os.path.join(crop_root, name), exist_ok=True)
+ 
+    rows = []
+    for fold in ["1", "2", "3"]:
+        images = np.load(os.path.join(
+            image_root, f"fold_{fold}/images/fold{fold}/images.npy"))
+        types = np.load(os.path.join(
+            image_root, f"fold_{fold}/images/fold{fold}/types.npy"))
+        masks = np.load(os.path.join(
+            image_root, f"fold_{fold}/masks/fold{fold}/masks.npy"))
+ 
+        for i in tqdm(range(len(images)), desc=f"pannuke/fold{fold}"):
+            image = images[i].astype(np.uint8)      # stored as float
+            organ = str(types[i])
+            mask = masks[i]
+ 
+            for channel, clss in PANNUKE_CLASSES.items():
+                inst_map = mask[:, :, channel]
+                inst_ids = np.unique(inst_map)
+                inst_ids = inst_ids[inst_ids > 0]
+ 
+                for inst_id in inst_ids:
+                    ys, xs = np.where(inst_map == inst_id)
+ 
+                    cy, cx = int(ys.mean()), int(xs.mean())
+                    crop = crop_nucleus(image, cy, cx, crop_size)
+ 
+                    name = f"fold{fold}_img{i:05d}_inst{int(inst_id)}.png"
+                    crop_path = os.path.join(crop_root, clss, name)
+                    Image.fromarray(crop).save(crop_path)
+ 
+                    rows.append({
+                        "dataset": dataset_name,
+                        "image": os.path.abspath(crop_path),
+                        "class": clss,
+                        "class_id": channel,
+                        "label_type": label_type,
+                        "split": f"fold{fold}",
+                        "patient_wise": 0,          # no patient ids in PanNuke
+                        "patient": "",
+                        "caption": f"an H&E image of a {clss} nucleus "
+                                   f"in {organ.lower()} tissue",
+                        "organ": organ,
+                        "source_patch": f"fold{fold}_img{i:05d}",
+                        "instance_id": int(inst_id),
+                        "centroid_y": cy,
+                        "centroid_x": cx,
+                        "area": int(len(ys)),
+                        "magnification": "40x",
+                        "stain": "H&E",
+                    })
+ 
+    df = pd.concat([dataset_df, pd.DataFrame(rows)], ignore_index=True)
+ 
+    print(f"\n{len(df)} nuclei from {df['source_patch'].nunique()} patches")
+    print("\nnuclei per class:\n", df["class"].value_counts())
+    print("\nnuclei per organ:\n", df["organ"].value_counts())
+    print("\nclass per fold:\n", pd.crosstab(df["split"], df["class"]))
+ 
+    return {"": df}
+# -------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------
+
+# ----------------  KAther-5K
+def process_kather5k(data_root, dataset_name, dataset_df, label_type, **kwargs):
+    for clss in tqdm(os.listdir(data_root)):
+        clss_root = os.path.join(data_root, clss)
+        for patient in os.listdir(clss_root):
+            patient_path = os.path.join(clss_root, patient)
+            for img in os.listdir(patient_path):
+                new_df = pd.DataFrame({
+                    "dataset": [dataset_name],
+                    "image": [os.path.join(patient_path, img)],
+                    "class": [clss],
+                    "label_type": [label_type],
+                    "split": [""],
+                    "patient_wise": [0],
+                    "patient": [""],
+                    "caption": [f"An H&E image patch of {clss} tissue"]
+                })
+                dataset_df = pd.concat([dataset_df, new_df], ignore_index=True)
+    return {"": dataset_df}
+# -------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------
+
+TISSUE_REGISTRY = {
+    "kather5k": process_kather5k,
+    "databiox": process_databiox,
+    "breakhis": process_breakhis,
+    "patchcamelyon": process_patchcamelyon,
+    "pannuke": process_pannuke,
+}
