@@ -9,10 +9,51 @@ please set up two different environments for a group of models (so that no confl
 
 #### Preparing data
 run the preprocess.py file to prepare the different datasets
-1. Since WBCAttr and Acevedo dataset use the same images, the same splits were used for val and test, and for the other 3 classes in acevedo that are not included in WBCAttr, we used the lowest numbers of images used ina class and randomly sampled the same number of images from each of the three remaining classes. The remaining images that were not included in the train and val were used for training.
+##### 1. Acevedo Data splits:
+Since WBCAttr and Acevedo dataset use the same images, the same splits were used for val and test, and for the other 3 classes in acevedo that are not included in WBCAttr, we used the lowest numbers of images used ina class and randomly sampled the same number of images from each of the three remaining classes. The remaining images that were not included in the train and val were used for training.
 
-2. The LLM-Helmholtz dataset does not have a predefined split, so a 5-fold split is created using sorting when creating the original dataframe and a fixed seed for the fold split to ensure reproducibility. The data were split patient-wise, to prevent leakage, and since the data of this collection is a patient-wise classification.
+##### 2. LLM-Helmholtz:
+The LLM-Helmholtz dataset does not have a predefined split, so a 5-fold split is created using sorting when creating the original dataframe and a fixed seed for the fold split to ensure reproducibility. The data were split patient-wise, to prevent leakage, and since the data of this collection is a patient-wise classification.
 To get the 5 folds, run the helmholtzFolds.py after the preprocessing file, where 5 folds will be created fro 
 
-3. The LLD dataset can be included in three different tasks; namely: cell classification, morphology prediction and patient-level leukemia classification, and therefore the csv files were created accordingly. The splits were already provided as 34 and 13 for train and test respectively.
+##### 3. LLD dataset
+The LLD dataset can be included in three different tasks; namely: cell classification, morphology prediction and patient-level leukemia classification, and therefore the csv files were created accordingly. The splits were already provided as 34 and 13 for train and test respectively.
 
+
+##### 4. DataPatching:
+In data_library.py (dataset script)
+```
+def _csv_path(data_root, dataset_key, level):
+    name = f"{dataset_key}_{level}" if level else dataset_key
+    return os.path.join(data_root, "preprocessed", f"{name}.csv")
+```
+
+In
+```
+ __init__, the preprocessing fallback must write where _csv_path looks:
+        prepareData(dataset_key, data_root=data_root,
+                    dataset_name=dataset_key,
+                    output_dir=os.path.join(data_root, "preprocessed"),
+                    **prep_kwargs)
+```
+
+In __getitem__, keep patient as a string so default_collate doesn't turn empty values into NaN floats:
+```
+"patient": str(row.get("patient", "")),
+```
+
+#### Running Data Preprocessing
+```
+python data/preprocess.py --config configs/preprocessing_config.py
+```
+
+#### Running feature extraction
+```
+python run_feature_extraction.py --config configs/feature_extaction_config.yaml
+```
+
+#### Performing Linear Probing on the extracted features
+(Note that we check for logistic regression regularizer per model using the same grid across the different models)
+```
+python linear_probe.py --features_dir /features/ --out_dir ./probe_results
+```

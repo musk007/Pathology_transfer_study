@@ -1,0 +1,29 @@
+# Layout expected:
+#   <data_root>/cell-level/<dataset>/...
+#   <data_root>/tissue-level/<dataset>/...
+# CSVs are written to <data_root> (or output_dir, if set).
+
+data_root: /l/users/roba.majzoub/scale
+output_dir: /l/users/roba.majzoub/scale/preprocessed          # null -> data_root
+
+datasets:
+  - acevedo
+  - wbc_attr
+  - lld
+  - helmholtz
+  - matek
+  - breakhis
+  - databiox
+  - kather5k
+  - patchcamelyon
+  - pannuke
+
+# optional per-dataset keyword arguments passed to the processing function
+options:
+  lld:
+    crop: true
+    margin: 0.0
+    min_size: 16
+  pannuke:
+    crop_size: 64
+    min_area: 20
