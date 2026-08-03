@@ -13,14 +13,31 @@ creating virchow env: (includes provgigapath, biomeclip, h-optimus, conch, phiko
   - pip install opencv-python
   - pip install scikit-image
   - pip install numba
+  - pip install einops
+  - pip install scikit-learn
 
 creating keep env: ()
   - conda create -n keep python=3.11
   - pip install timm==0.9.16
   - pip install transformers==4.35.2
   - pip install torchvision huggingface_hub safetensors
+  - pip install scipy
+  - pip install opencv-python
+  - pip install scikit-image
+  - pip install numba
+  - pip install einops
+  - pip install scikit-learn
+  - pip install h5py
 
 
-creating medgemma env: ()
+creating medgemma env: (includes siglip2)
   - conda create -n medgemma python=3.11
   - pip install -U transformers
+  - pip install scipy
+  - pip install opencv-python
+  - pip install scikit-image
+  - pip install numba
+  - pip install einops
+  - pip install pandas
+  - pip install scikit-learn
+  - pip install h5py

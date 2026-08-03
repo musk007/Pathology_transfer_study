@@ -408,24 +408,50 @@ def process_nucls(data_root, dataset_name, dataset_df, label_type,
 
 
 # ----------------  KAther-5K
-def process_kather5k(data_root, dataset_name, dataset_df, label_type, **kwargs):
-    for clss in tqdm(os.listdir(data_root)):
-        clss_root = os.path.join(data_root, clss)
-        for patient in os.listdir(clss_root):
-            patient_path = os.path.join(clss_root, patient)
-            for img in os.listdir(patient_path):
-                new_df = pd.DataFrame({
-                    "dataset": [dataset_name],
-                    "image": [os.path.join(patient_path, img)],
-                    "class": [clss],
-                    "label_type": [label_type],
-                    "split": [""],
-                    "patient_wise": [0],
-                    "patient": [""],
-                    "caption": [f"An H&E image patch of {clss} tissue"]
-                })
-                dataset_df = pd.concat([dataset_df, new_df], ignore_index=True)
-    return {"": dataset_df}
+KATHER_NAME_RE = re.compile(r"(CRC-[A-Za-z]+-HE-\d+)")
+
+def process_kather5k(data_root, dataset_name, dataset_df, label_type,
+                     n_folds=5, seed=0, **kwargs):
+    images_root = os.path.join(data_root, "Kather_texture_2016_image_tiles_5000")
+    rows = []
+
+    for clss_dir in sorted(os.listdir(images_root)):
+        clss_path = os.path.join(images_root, clss_dir)
+        if not os.path.isdir(clss_path):
+            continue
+        class_id = int(clss_dir.split("_")[0]) - 1        # 01_TUMOR -> 0
+        clss = clss_dir.split("_", 1)[1].lower()          # -> tumor
+
+        for img in sorted(os.listdir(clss_path)):
+            m = KATHER_NAME_RE.search(img)
+            rows.append({
+                "dataset": dataset_name,
+                "image": os.path.abspath(os.path.join(clss_path, img)),
+                "class": clss,
+                "class_id": class_id,
+                "label_type": label_type,
+                "split": "",
+                "patient_wise": 1,
+                "patient": m.group(1) if m else "",
+                "caption": f"an H&E image patch of {clss} tissue in colorectal cancer",
+                "organ": "Colorectum",
+                "magnification": "20x",
+                "stain": "H&E",
+            })
+
+    df = pd.concat([dataset_df, pd.DataFrame(rows)], ignore_index=True)
+
+    # slide-wise folds: all tiles from one slide stay together
+    from sklearn.model_selection import StratifiedGroupKFold
+    df["fold"] = -1
+    sgkf = StratifiedGroupKFold(n_splits=n_folds, shuffle=True, random_state=seed)
+    for fold, (_, test_idx) in enumerate(sgkf.split(df, df["class"], df["patient"])):
+        df.loc[test_idx, "fold"] = fold
+
+    print(f"\n{len(df)} patches, {df['patient'].nunique()} slides")
+    print("\nclass per fold:\n", pd.crosstab(df["fold"], df["class"]))
+    print("\nslides per fold:\n", df.groupby("fold")["patient"].nunique())
+    return {"": df}
 # -------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------
 

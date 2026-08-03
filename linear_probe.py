@@ -10,6 +10,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 from sklearn.metrics import balanced_accuracy_score, f1_score
 from tqdm import tqdm
+import re
 
 
 # use it to determine the best regularizatioon strength per encoder 
@@ -17,13 +18,34 @@ from tqdm import tqdm
 C_GRID = [1e-3, 1e-2, 1e-1, 1, 10, 100]      # same grid for every encoder
 
 
-def load(path):
+INST_RE = re.compile(r"^(.*)_inst\d+\.png$")
+
+
+def _derive_groups(paths):
+    """Nucleus crops are named <source_patch>_inst<id>.png -> group by patch."""
+    m = [INST_RE.match(os.path.basename(p)) for p in paths]
+    return np.array([x.group(1) for x in m]) if all(m) else None
+
+
+def load(path, normalize=True):
     d = torch.load(path, map_location="cpu")
-    X = d.get("features", d.get("image_features")).float().numpy()
+    X = d.get("features", d.get("image_features")).float()
+    if normalize:
+        X = torch.nn.functional.normalize(X, dim=-1)
+    X = X.numpy()
+    paths = np.array([str(p) for p in d.get("image_paths", [""] * len(X))])
+    groups = np.array([str(p) for p in d.get("patients", [""] * len(X))])
+
+    # PanNuke has no patient ids, but nuclei from one patch must not split
+    if not any(g not in ("", "nan") for g in groups):
+        derived = _derive_groups(paths)
+        if derived is not None:
+            groups = derived
+
     return {
         "X": X,
         "y": np.array([str(l) for l in d["labels"]]),
-        "groups": np.array([str(p) for p in d.get("patients", [""] * len(X))]),
+        "groups": groups,
         "splits": np.array([str(s) for s in d.get("splits", [""] * len(X))]),
         "folds": np.array(d.get("folds", [-1] * len(X))),
     }
@@ -79,14 +101,26 @@ def evaluate(path, seed=0):
                       d["X"][te], d["y"][te], seed)
             rows.append({"model": model, "dataset": dataset, "fold": int(k), **r})
             print(f"  fold {k}: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
- 
+    
+    elif len(set(d["splits"])) and all(re.fullmatch(r"fold\d+", s) for s in set(d["splits"])):   # pannuke
+        for f in sorted(set(d["splits"])):
+            te = d["splits"] == f
+            tr = ~te
+            r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
+                      d["X"][te], d["y"][te], seed)
+            rows.append({"model": model, "dataset": dataset,
+                         "fold": int(f.replace("fold", "")), **r})
+            print(f"  {f}: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
+
     elif (d["splits"] == "test").any():                # acevedo, wbc_attr, lld
         tr = np.isin(d["splits"], ["train", "val"])
         te = d["splits"] == "test"
         r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
                   d["X"][te], d["y"][te], seed)
         rows.append({"model": model, "dataset": dataset, "fold": -1, **r})
-        print(f"  fold {k}: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
+        print(f"  test: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
+
+    
  
     else:                                              # no split -> 5-fold CV
         cv = inner_cv(d["groups"], n_splits=5, seed=seed)

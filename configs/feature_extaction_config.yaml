@@ -1,24 +1,28 @@
 models:
-  # - name: dinobloom
-  #   type: image
-  #   checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/DinoBloom-L.pth
-
   # - name: uni
-  #   type: image
-
-  # - name: redDino
-  #   type: image
-
-  # - name: conch
-  #   type: vlm
-
-  # - name: phikon
   #   type: image
 
   # - name: virchow
   #   type: image
 
   # - name: gigapath
+  #   type: image
+
+  # - name: conch
+  #   type: vlm
+
+  # - name: keep
+  #   type: vlm
+
+  # - name: phikon
+  #   type: image
+
+  # - name: dinobloom
+  #   type: image
+  #   checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/DinoBloom-L.pth
+
+
+  # - name: redDino
   #   type: image
 
   # - name: biomedclip
@@ -31,13 +35,13 @@ models:
   #   type: image
   #   checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/CellViT-SAM-H-x40.pth
 
-  # - name: keep
-  #   type: vlm
+  # - name: medgemma
+  #   type: image
 
   # - name: dinov2
   #   type: image
 
-  - name: siglip2
+  - name: siglip
     type: image
 
 data:
@@ -60,6 +64,9 @@ data:
     
     - key: lld
       level: tile
+    
+    - key: lld
+      level: patient
 
     - key: breakhis
     

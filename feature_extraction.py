@@ -256,7 +256,7 @@ def extract_vlm_features(
             if new:
                 tokens = prepare_text_tokens(tokenizer, new, device, model_name)
                 feats = get_text_features(model, tokens, model_name)
-                feats = F.normalize(feats, dim=-1).detach().cpu()
+                # feats = F.normalize(feats, dim=-1).detach().cpu()
                 text_cache.update(dict(zip(new, feats)))
  
             text_features = torch.stack([text_cache[c] for c in captions])
@@ -266,7 +266,7 @@ def extract_vlm_features(
                 images,
                 model_name,
             )
-            image_features = F.normalize(image_features, dim=-1)
+            # image_features = F.normalize(image_features, dim=-1)
  
             all_image_features.append(image_features.detach().cpu())
             all_text_features.append(text_features)
@@ -332,7 +332,7 @@ def aggregate_by_patient(feature_file, patient_csv, output_file,
     import pandas as pd
  
     data = torch.load(feature_file)
-    features = data["features"]
+    features = data.get("features", data.get("image_features"))
     index_of = {p: i for i, p in enumerate(data["image_paths"])}
  
     df = pd.read_csv(patient_csv)

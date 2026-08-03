@@ -331,6 +331,23 @@ def build_dinov2():
     print("*"*12)
     return model, transform
 
+def build_siglip():
+    model = AutoModel.from_pretrained("google/siglip2-base-patch16-224")
+    model = model.vision_model          # returns pooler_output, no dispatch needed
+
+    # SigLIP preprocessing: squash resize to 224x224, mean = std = 0.5
+    transform = transforms.Compose([
+        transforms.Resize((224, 224), interpolation=transforms.InterpolationMode.BICUBIC),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=(0.5, 0.5, 0.5), std=(0.5, 0.5, 0.5)),
+    ])
+
+    print("*"*12)
+    print("SigLIP2-B/16 successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
+    print("*"*12)
+    return model, transform
+
 
 
 
@@ -347,7 +364,8 @@ MODEL_REGISTRY = {
     "optimus": build_optimus,
     "cellvit": build_cellvit,
     "medgemma": build_medgemma,
-    "dinov2": build_dinov2
+    "dinov2": build_dinov2,
+    "siglip2": build_siglip,
 }
 
 def model_constructor(model_name, **kwargs):
@@ -379,3 +397,4 @@ def model_constructor(model_name, **kwargs):
 #                     )   # successful
 # model_constructor(model_name='medgemma')   # successful
 # model_constructor(model_name='dinov2')   # successful
+# model_constructor(model_name='siglip')   # successful
