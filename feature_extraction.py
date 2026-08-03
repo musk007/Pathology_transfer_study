@@ -51,7 +51,11 @@ def get_image_features(model, images, model_name):
 
 
 # ------------------------------    Text Tokenization Function
-def prepare_text_tokens(tokenizer, captions, device):
+def prepare_text_tokens(tokenizer, captions, device, model_name=None):
+    if model_name == "keep":
+        tokens = tokenizer(list(captions), padding="max_length",
+                           truncation=True, max_length=256, return_tensors="pt")
+        return {k: v.to(device) for k, v in tokens.items()}
     tokens = tokenizer(list(captions))
  
     if hasattr(tokens, "input_ids"):
@@ -83,6 +87,8 @@ def prepare_text_tokens(tokenizer, captions, device):
 def get_text_features(model, tokens, model_name):
     if model_name == "conch":
         features = model.encode_text(tokens, normalize=False)
+    elif model_name == "keep":
+        features = model.encode_text(tokens)      # tokens is a dict here
     else:
         features = model.encode_text(tokens)
  
@@ -248,7 +254,7 @@ def extract_vlm_features(
  
             new = [c for c in set(captions) if c not in text_cache]
             if new:
-                tokens = prepare_text_tokens(tokenizer, new, device)
+                tokens = prepare_text_tokens(tokenizer, new, device, model_name)
                 feats = get_text_features(model, tokens, model_name)
                 feats = F.normalize(feats, dim=-1).detach().cpu()
                 text_cache.update(dict(zip(new, feats)))
@@ -331,6 +337,7 @@ def aggregate_by_patient(feature_file, patient_csv, output_file,
  
     df = pd.read_csv(patient_csv)
     rows, labels, patients, sizes = [], [], [], []
+    folds, splits = [], []
  
     for _, r in df.iterrows():
         idx = [index_of[p] for p in json.loads(r[source_col]) if p in index_of]
@@ -341,12 +348,16 @@ def aggregate_by_patient(feature_file, patient_csv, output_file,
         labels.append(str(r["class"]))
         patients.append(str(r["patient"]))
         sizes.append(len(idx))
+        folds.append(int(r["fold"]) if "fold" in r and pd.notna(r["fold"]) else -1)
+        splits.append(str(r.get("split", "")))
  
     payload = {
         "features": torch.stack(rows),
         "labels": labels,
         "patients": patients,
         "bag_sizes": sizes,
+        "folds": folds,
+        "splits": splits,
         "bag_pool": pool,
         "level": "patient",
         "dataset_key": data.get("dataset_key"),

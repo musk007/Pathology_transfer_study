@@ -166,7 +166,7 @@ def build_dinobloom(checkpoint_path):
 def build_reddino():
     model = timm.create_model("hf_hub:Snarcy/RedDino-large", pretrained=True)
     transform = transforms.Compose([
-        transforms.Resize((518, 518)),
+        transforms.Resize((224, 224)),
         transforms.ToTensor(),
         transforms.Normalize(mean=[0.485, 0.456, 0.406],
                             std=[0.229, 0.224, 0.225]),
@@ -309,6 +309,28 @@ def build_medgemma():
     print("*"*12)
     return model, transform
 
+def build_dinov2():
+    model = timm.create_model(
+        "vit_large_patch14_dinov2.lvd142m",
+        pretrained=True,
+        num_classes=0,
+    )
+
+    transform = transforms.Compose(
+        [
+            transforms.Resize(518, interpolation=transforms.InterpolationMode.BICUBIC),
+            transforms.CenterCrop(518),
+            transforms.ToTensor(),
+            transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
+        ]
+    )
+
+    print("*"*12)
+    print("DINOv2 successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
+    print("*"*12)
+    return model, transform
+
 
 
 
@@ -324,7 +346,8 @@ MODEL_REGISTRY = {
     "biomedclip": build_biomedclip,
     "optimus": build_optimus,
     "cellvit": build_cellvit,
-    "medgemma": build_medgemma
+    "medgemma": build_medgemma,
+    "dinov2": build_dinov2
 }
 
 def model_constructor(model_name, **kwargs):
@@ -355,3 +378,4 @@ def model_constructor(model_name, **kwargs):
 #                     checkpoint_path="/home/roba.majzoub/research/scale/models/checkpoints/CellViT-SAM-H-x40.pth"
 #                     )   # successful
 # model_constructor(model_name='medgemma')   # successful
+# model_constructor(model_name='dinov2')   # successful

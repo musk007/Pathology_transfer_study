@@ -9,6 +9,8 @@ from sklearn.model_selection import GridSearchCV, StratifiedGroupKFold, Stratifi
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 from sklearn.metrics import balanced_accuracy_score, f1_score
+from tqdm import tqdm
+
 
 # use it to determine the best regularizatioon strength per encoder 
 # (smaller is stronger regularization, and larger is weaker regularization)
@@ -47,6 +49,7 @@ def probe(X_tr, y_tr, g_tr, X_te, y_te, seed=0):
         cv=cv,
         scoring="balanced_accuracy",
         n_jobs=-1,
+        verbose=1,
     )
     fit_kwargs = {"groups": g_tr} if isinstance(cv, StratifiedGroupKFold) else {}
     search.fit(X_tr, y_tr, **fit_kwargs)
@@ -75,6 +78,7 @@ def evaluate(path, seed=0):
             r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
                       d["X"][te], d["y"][te], seed)
             rows.append({"model": model, "dataset": dataset, "fold": int(k), **r})
+            print(f"  fold {k}: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
  
     elif (d["splits"] == "test").any():                # acevedo, wbc_attr, lld
         tr = np.isin(d["splits"], ["train", "val"])
@@ -82,6 +86,7 @@ def evaluate(path, seed=0):
         r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
                   d["X"][te], d["y"][te], seed)
         rows.append({"model": model, "dataset": dataset, "fold": -1, **r})
+        print(f"  fold {k}: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
  
     else:                                              # no split -> 5-fold CV
         cv = inner_cv(d["groups"], n_splits=5, seed=seed)
@@ -91,7 +96,7 @@ def evaluate(path, seed=0):
             r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
                       d["X"][te], d["y"][te], seed)
             rows.append({"model": model, "dataset": dataset, "fold": k, **r})
- 
+            print(f"  fold {k}: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
     return rows
  
  
@@ -104,7 +109,7 @@ if __name__ == "__main__":
  
     os.makedirs(args.out_dir, exist_ok=True)
     rows = []
-    for path in sorted(glob.glob(os.path.join(args.features_dir, "*.pt"))):
+    for path in tqdm(sorted(glob.glob(os.path.join(args.features_dir, "*.pt")))):
         name = os.path.basename(path).replace(".pt", "")
         out_file = os.path.join(args.out_dir, f"{name}.csv")
 

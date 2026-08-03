@@ -8,8 +8,12 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 from tqdm import tqdm
+
+
+import glob
+import warnings
  
-from data.labelMaps import DATABIOX_GRADE_MAP, PANNUKE_CLASSES
+from data.labelMaps import DATABIOX_GRADE_MAP, PANNUKE_CLASSES, NUCLS_RAW_CLASSES
 
 # ----------------------------   Helper functions    ----------------------------
 
@@ -40,6 +44,10 @@ def extract_patches(data_root, splits=("train", "valid", "test")):
  
     print("done")
  
+'''
+PanNuke  : 0.25 um/px  ->  16 um = 64 px native      -> no resampling
+NuCLS    : 0.20 um/px  ->  16 um = 80 px native      -> resized 80 -> 64
+'''
  
 CROP_SIZE = 64          # pixels; 16 um at PanNuke's 0.25 um/px
 MIN_AREA = 20           # skip tiny fragments
@@ -48,12 +56,17 @@ def crop_nucleus(image, cy, cx, size):
     half = size // 2
     h, w = image.shape[:2]
     out = np.zeros((size, size, 3), dtype=image.dtype)
- 
-    y0, y1 = max(0, cy - half), min(h, cy + half)
-    x0, x1 = max(0, cx - half), min(w, cx + half)
+
+    y0, y1 = min(max(0, cy - half), h), min(max(0, cy + half), h)
+    x0, x1 = min(max(0, cx - half), w), min(max(0, cx + half), w)
     out[y0 - (cy - half):y1 - (cy - half), x0 - (cx - half):x1 - (cx - half)] = \
         image[y0:y1, x0:x1]
     return out
+
+# ------------ nucls cropping function
+NUCLS_CROP = 80         # 16 um at NuCLS's 0.2 um/px, resized to CROP_SIZE
+
+
 # -------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------
 
@@ -309,6 +322,91 @@ def process_pannuke(data_root, dataset_name, dataset_df, label_type,
 # -------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------
 
+
+# ----------------  NuCLs
+def process_nucls(data_root, dataset_name, dataset_df, label_type,
+                  output_dir=None, crop_size=CROP_SIZE, min_area=MIN_AREA,
+                  subsets=("QC",), **kwargs):
+    image_root = os.path.join(data_root, "NuCLS")
+    crop_root = os.path.join(output_dir or image_root, "nucleus_crops")
+    for name in NUCLS_RAW_CLASSES.values():
+        os.makedirs(os.path.join(crop_root, name), exist_ok=True)
+
+    class_to_id = {v: k for k, v in NUCLS_RAW_CLASSES.items()}
+    rows, skipped = [], {}
+
+    for subset in subsets:
+        img_dir = os.path.join(image_root, subset, "rgb")
+        csv_dir = os.path.join(image_root, subset, "csv")
+
+        for img_path in tqdm(sorted(glob.glob(os.path.join(img_dir, "*.png"))),
+                             desc=f"nucls/{subset}"):
+            stem = os.path.splitext(os.path.basename(img_path))[0]
+            csv_path = os.path.join(csv_dir, stem + ".csv")
+            if not os.path.exists(csv_path):
+                continue
+
+            ann = pd.read_csv(csv_path)
+            image = np.asarray(Image.open(img_path).convert("RGB"), np.uint8)
+            patient = re.search(r"TCGA-[A-Z0-9]{2}-[A-Z0-9]{4}", stem)
+
+            for idx, row in ann.iterrows():
+                clss = str(row["raw_classification"]).strip().replace("correction_", "")
+                if clss not in class_to_id:
+                    skipped[clss] = skipped.get(clss, 0) + 1
+                    continue
+
+                cy = int((row["ymin"] + row["ymax"]) / 2)
+                cx = int((row["xmin"] + row["xmax"]) / 2)
+                area = int((row["xmax"] - row["xmin"]) * (row["ymax"] - row["ymin"]))
+                if area < min_area:
+                    continue
+
+                # 80 px at 0.2 um/px = 16 um, same tissue extent as PanNuke's 64 px
+                crop = crop_nucleus(image, cy, cx, NUCLS_CROP)
+                crop = np.asarray(Image.fromarray(crop).resize(
+                    (crop_size, crop_size), Image.BILINEAR))
+
+                name = f"{stem}_inst{int(idx):05d}.png"
+                crop_path = os.path.join(crop_root, clss, name)
+                Image.fromarray(crop).save(crop_path)
+
+                rows.append({
+                    "dataset": dataset_name,
+                    "image": os.path.abspath(crop_path),
+                    "class": clss,
+                    "class_id": class_to_id[clss],
+                    "label_type": label_type,
+                    "split": subset.lower(),
+                    "patient_wise": 1,
+                    "patient": patient.group(0) if patient else "",
+                    "caption": f"an H&E image of a {clss.replace('_', ' ')} "
+                               f"nucleus in breast tissue",
+                    "organ": "Breast",
+                    "source_patch": stem,
+                    "instance_id": int(idx),
+                    "centroid_y": cy,
+                    "centroid_x": cx,
+                    "area": area,
+                    "annotation_type": str(row["type"]),
+                    "magnification": "40x",
+                    "stain": "H&E",
+                })
+
+    df = pd.concat([dataset_df, pd.DataFrame(rows)], ignore_index=True)
+
+    print(f"\n{len(rows)} nuclei from {df['source_patch'].nunique()} FOVs, "
+          f"{df['patient'].nunique()} patients")
+    if skipped:
+        print("labels not in NUCLS_RAW_CLASSES:", skipped)
+    print("\nnuclei per class:\n", df["class"].value_counts())
+    print("\nannotation type:\n", pd.crosstab(df["class"], df["annotation_type"]))
+
+    return {"": df}
+# -------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------
+
+
 # ----------------  KAther-5K
 def process_kather5k(data_root, dataset_name, dataset_df, label_type, **kwargs):
     for clss in tqdm(os.listdir(data_root)):
@@ -337,4 +435,5 @@ TISSUE_REGISTRY = {
     "breakhis": process_breakhis,
     "patchcamelyon": process_patchcamelyon,
     "pannuke": process_pannuke,
+    # "nucls": process_nucls,
 }

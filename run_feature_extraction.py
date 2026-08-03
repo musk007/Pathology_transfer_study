@@ -9,6 +9,7 @@ from data.data_library import PathologyDataset
 from feature_extraction import (
     extract_image_features,
     extract_vlm_features,
+    aggregate_by_patient
 )
 parser = argparse.ArgumentParser()
 parser.add_argument(
@@ -108,3 +109,17 @@ for model_config in config["models"]:
     del model
     torch.cuda.empty_cache()
     gc.collect()
+
+for agg in config.get("aggregate", []):
+    key, lvl = agg["dataset"], agg["source_level"]
+    patient_csv = os.path.join(data_root, "preprocessed", f"{key}_patient.csv")
+
+    for model_config in config["models"]:
+        m = model_config["name"]
+        src = os.path.join(output_dir, f"{m}_{key}_{lvl}.pt")
+        dst = os.path.join(output_dir, f"{m}_{key}_patient.pt")
+
+        if not os.path.isfile(src) or os.path.isfile(dst):
+            continue
+        aggregate_by_patient(src, patient_csv, dst,
+                             source_col=agg.get("source_col", "cell_images"))

@@ -101,6 +101,20 @@ PANNUKE_CLASSES = {
     3: "dead",
     4: "epithelial",
 }
+NUCLS_RAW_CLASSES = {
+    0: "tumor",
+    1: "mitotic_figure",
+    2: "fibroblast",
+    3: "vascular_endothelium",
+    4: "macrophage",
+    5: "lymphocyte",
+    6: "plasma_cell",
+    7: "myoepithelium",
+    8: "apoptotic_body",
+    9: "neutrophil",
+    10: "ductal_epithelium",
+    11: "eosinophil",
+}
 
 # Attributes whose appearance depends on the staining protocol. Useful for
 # separating stain-driven from structure-driven transfer failures.
