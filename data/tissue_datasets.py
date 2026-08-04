@@ -326,7 +326,7 @@ def process_pannuke(data_root, dataset_name, dataset_df, label_type,
 # ----------------  NuCLs
 def process_nucls(data_root, dataset_name, dataset_df, label_type,
                   output_dir=None, crop_size=CROP_SIZE, min_area=MIN_AREA,
-                  subsets=("QC",), **kwargs):
+                  subsets=("",), splits_dir=None, **kwargs):
     image_root = os.path.join(data_root, "NuCLS")
     crop_root = os.path.join(output_dir or image_root, "nucleus_crops")
     for name in NUCLS_RAW_CLASSES.values():
@@ -335,6 +335,14 @@ def process_nucls(data_root, dataset_name, dataset_df, label_type,
     class_to_id = {v: k for k, v in NUCLS_RAW_CLASSES.items()}
     rows, skipped = [], {}
 
+    # official slide-wise folds: slide -> fold index (test fold it belongs to)
+    fold_of = {}
+    if splits_dir:
+        for f in sorted(glob.glob(os.path.join(splits_dir, "fold_*_test.csv"))):
+            fd = pd.read_csv(f)
+            for _, r in fd.iterrows():
+                if int(r["fold"]) != 999:            # 999 is a debug split
+                    fold_of[str(r["slide_name"])] = int(r["fold"]) - 1   # 0-indexed
     for subset in subsets:
         img_dir = os.path.join(image_root, subset, "rgb")
         csv_dir = os.path.join(image_root, subset, "csv")
@@ -349,6 +357,9 @@ def process_nucls(data_root, dataset_name, dataset_df, label_type,
             ann = pd.read_csv(csv_path)
             image = np.asarray(Image.open(img_path).convert("RGB"), np.uint8)
             patient = re.search(r"TCGA-[A-Z0-9]{2}-[A-Z0-9]{4}", stem)
+            slide_m = re.search(r"TCGA-[A-Z0-9]{2}-[A-Z0-9]{4}-DX\d", stem)
+            slide = slide_m.group(0) if slide_m else ""
+            fold = fold_of.get(slide, -1)
 
             for idx, row in ann.iterrows():
                 clss = str(row["raw_classification"]).strip().replace("correction_", "")
@@ -377,7 +388,9 @@ def process_nucls(data_root, dataset_name, dataset_df, label_type,
                     "class": clss,
                     "class_id": class_to_id[clss],
                     "label_type": label_type,
-                    "split": subset.lower(),
+                    "split": "",
+                    "fold": fold,
+                    "slide": slide,
                     "patient_wise": 1,
                     "patient": patient.group(0) if patient else "",
                     "caption": f"an H&E image of a {clss.replace('_', ' ')} "
@@ -401,13 +414,15 @@ def process_nucls(data_root, dataset_name, dataset_df, label_type,
         print("labels not in NUCLS_RAW_CLASSES:", skipped)
     print("\nnuclei per class:\n", df["class"].value_counts())
     print("\nannotation type:\n", pd.crosstab(df["class"], df["annotation_type"]))
+    print("\nnuclei per fold:\n", pd.crosstab(df["fold"], df["class"]))
+    print("unmatched slides (fold -1):", (df["fold"] == -1).sum())
 
     return {"": df}
 # -------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------
 
 
-# ----------------  KAther-5K
+# ----------------  Kather-5K
 KATHER_NAME_RE = re.compile(r"(CRC-[A-Za-z]+-HE-\d+)")
 
 def process_kather5k(data_root, dataset_name, dataset_df, label_type,
