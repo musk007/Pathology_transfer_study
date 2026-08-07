@@ -128,6 +128,9 @@ LLD_ATTRS = [
     "cytoplasm", "cytoplasmic_basophilia", "cytoplasmic_vacuoles",
 ]
 
+FNAC_ROMAN = {"I": "C1", "II": "C2", "III": "C3", "IV": "C4", "V": "C5"}
+FNAC_BINARY = {"C2": "benign", "C5": "malignant"}
+FNAC_CLASS_ID = {"benign": 0, "malignant": 1}
 # Not-applicable code, co-occurring with category_name == "none".
 # EXCLUDE rows carrying this value from attribute probes.
 LLD_ATTR_NA = 4

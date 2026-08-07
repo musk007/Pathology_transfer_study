@@ -44,7 +44,9 @@ def _apply_transform(image, transform):
         image = image["pixel_values"]
     if isinstance(image, list):
         image = image[0]
-    if isinstance(image, torch.Tensor):
+    if not isinstance(image, torch.Tensor):
+        image = torch.as_tensor(image)
+    if isinstance(image, torch.Tensor) and image.ndim == 4:
         image = image.squeeze(0)
     return image
 

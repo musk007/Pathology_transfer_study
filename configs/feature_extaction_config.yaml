@@ -1,35 +1,35 @@
 models:
-  # - name: uni
-  #   type: image
+  - name: uni
+    type: image
 
-  # - name: virchow
-  #   type: image
+  - name: virchow
+    type: image
 
-  # - name: gigapath
-  #   type: image
+  - name: gigapath
+    type: image
 
-  # - name: conch
-  #   type: vlm
+  - name: conch
+    type: vlm
 
   # - name: keep
   #   type: vlm
 
-  # - name: phikon
-  #   type: image
+  - name: phikon
+    type: image
 
-  # - name: dinobloom
-  #   type: image
-  #   checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/DinoBloom-L.pth
+  - name: dinobloom
+    type: image
+    checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/DinoBloom-L.pth
 
 
-  # - name: redDino
-  #   type: image
+  - name: redDino
+    type: image
 
-  # - name: biomedclip
-  #   type: vlm
+  - name: biomedclip
+    type: vlm
 
-  # - name: optimus
-  #   type: image
+  - name: optimus
+    type: image
 
   # - name: cellvit
   #   type: image
@@ -38,11 +38,12 @@ models:
   # - name: medgemma
   #   type: image
 
-  # - name: dinov2
+  - name: dinov2
+    type: image
+
+  # - name: siglip
   #   type: image
 
-  - name: siglip
-    type: image
 
 data:
   # top level only - the level folder (cell-level / tissue-level) is added
@@ -62,25 +63,32 @@ data:
     - key: lld
       level: cell
     
-    - key: lld
-      level: tile
-    
-    - key: lld
-      level: patient
+    # - key: lld
+    #   level: tile
 
     - key: breakhis
     
     - key: databiox
     
-    # - key: pannuke
+    - key: pannuke
     
-    # - key: kather5k
+    - key: kather5k
+
+    - key: nucls
+
+    - key: fnac
+
+    - key: fnac
+      level: paired_pap
+
+    - key: fnac
+      level: paired_mgg
 
 output:
   directory: /l/users/roba.majzoub/scale/features/
 
 extraction:
-  batch_size: 32
+  batch_size: 16
   num_workers: 4
   device: cuda
   bag_pool: mean        # only used when a dataset entry sets level: patient
@@ -92,6 +100,3 @@ aggregate:
   - dataset: lld
     source_level: cell
     source_col: cell_images
-  - dataset: lld
-    source_level: tile
-    source_col: tile_images

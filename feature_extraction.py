@@ -24,13 +24,15 @@ def get_image_features(model, images, model_name):
     elif model_name in {"keep", "biomedclip"}:
         features = model.encode_image(images)
  
+    elif model_name == "medgemma":
+        features = model(pixel_values=images).last_hidden_state.mean(dim=1)
+
     else:
         features = model(images)
- 
-    if hasattr(features, "pooler_output"):
+
+    if getattr(features, "pooler_output", None) is not None:
         features = features.pooler_output
- 
-    elif hasattr(features, "last_hidden_state"):
+    elif getattr(features, "last_hidden_state", None) is not None:
         features = features.last_hidden_state
  
     elif isinstance(features, dict):

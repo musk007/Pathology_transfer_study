@@ -13,7 +13,7 @@ from data.labelMaps import (
     WBCATT_ATTRS, WBCATT_LABEL_MAPS, WBCATT_CLASS_MAP,
     LLD_ATTRS, LLD_ATTR_NA, encode_attr, encode_class,
     HELMHOLTZ_DIFF_COLS, ACEVEDO_label_MAP, ACEVEDO_CLASS_MAP,
-    MATEK_CLASS_MAP,
+    MATEK_CLASS_MAP, FNAC_ROMAN, FNAC_BINARY, FNAC_CLASS_ID
 )
 # -----------------------   Helper functions  -----------------------
 def crop_cell(image, bbox, margin=0.0):
@@ -375,10 +375,109 @@ def process_matek(data_root, dataset_name, dataset_df, label_type, **kwargs):
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
 
+
+# --------------   FNAC
+def process_fnac(data_root, dataset_name, dataset_df, label_type,
+                 binary_map=None, stains=("MGG", "PAP"),
+                 n_folds=5, seed=0, **kwargs):
+    root = os.path.join(data_root, "fnac")
+    binary_map = binary_map or FNAC_BINARY
+
+    meta = pd.read_csv(os.path.join(root, "metadata", "master_metacsv"))
+    meta = meta[meta["stain_type"].isin(stains)]
+    by_slide = meta.set_index("slide_number").to_dict("index")
+
+    rows = []
+    for slide_dir in tqdm(sorted(os.listdir(os.path.join(root, "patches"))),
+                          desc="fnac"):
+        info = by_slide.get(slide_dir)
+        if info is None:
+            continue
+        for roman, cat in FNAC_ROMAN.items():
+            clss = binary_map.get(cat)
+            if clss is None:                       # excluded category
+                continue
+            cls_dir = os.path.join(root, "patches", slide_dir, roman)
+            if not os.path.isdir(cls_dir):
+                continue
+            for img in sorted(os.listdir(cls_dir)):
+                rows.append({
+                    "dataset": dataset_name,
+                    "image": os.path.abspath(os.path.join(cls_dir, img)),
+                    "class": clss,
+                    "class_id": FNAC_CLASS_ID[clss],
+                    "label_type": label_type,
+                    "split": "",
+                    "patient_wise": 1,
+                    "patient": info["patient_id"],
+                    "caption": f"a {info['stain_type']}-stained cytology patch of "
+                               f"breast FNA, {clss}",
+                    "organ": "Breast",
+                    "slide": slide_dir,
+                    "stain": info["stain_type"],
+                    "site": info["study_site"],
+                    "yokohama": cat,
+                    "magnification": str(info["scan_magnification"]),
+                    "mpp": info["mpp"],
+                })
+
+    df = pd.DataFrame(rows)
+
+    # ---- folds assigned ONCE, at patient level; every subset inherits them
+    paired = {p for p, n in df.groupby("patient")["stain"].nunique().items() if n > 1}
+    pat = (df.groupby("patient")
+             .agg(label=("class", lambda s: s.value_counts().index[0]))
+             .reset_index())
+    pat["is_paired"] = pat["patient"].isin(paired)
+    # stratify on label AND pairing, so paired patients land in every fold
+    pat["strat"] = pat["label"] + "_" + pat["is_paired"].astype(str)
+
+    from sklearn.model_selection import StratifiedKFold
+    skf = StratifiedKFold(n_splits=n_folds, shuffle=True, random_state=seed)
+    pat["fold"] = -1
+    for fold, (_, te) in enumerate(skf.split(pat, pat["strat"])):
+        pat.loc[te, "fold"] = fold
+
+    fold_of = dict(zip(pat["patient"], pat["fold"]))
+    df["fold"] = df["patient"].map(fold_of)
+
+    # ---- paired subset, count-matched within each (patient, class)
+    rng = np.random.default_rng(seed)
+    keep = []
+    sub = df[df["patient"].isin(paired)]
+    for (p, c), grp in sub.groupby(["patient", "class"]):
+        counts = grp["stain"].value_counts()
+        if len(counts) < 2:            # class present in only one stain -> drop
+            continue
+        n = int(counts.min())
+        for stain, g in grp.groupby("stain"):
+            idx = rng.choice(g.index.values, n, replace=False)
+            keep.extend(idx.tolist())
+
+    pair_df = df.loc[sorted(keep)].copy()
+    mgg = pair_df[pair_df["stain"] == "MGG"].reset_index(drop=True)
+    pap = pair_df[pair_df["stain"] == "PAP"].reset_index(drop=True)
+
+    out = pd.concat([dataset_df, df], ignore_index=True)
+
+    print(f"\n{len(df)} patches, {df['slide'].nunique()} WSIs, "
+          f"{df['patient'].nunique()} patients, {df['site'].nunique()} sites")
+    print("\nclass x stain:\n", pd.crosstab(df["class"], df["stain"]))
+    print("\nclass per fold:\n", pd.crosstab(df["fold"], df["class"]))
+    print(f"\npaired: {len(paired)} patients, MGG {len(mgg)} / PAP {len(pap)} patches")
+    print("\npaired MGG per fold:\n", pd.crosstab(mgg["fold"], mgg["class"]))
+    print("\npaired PAP per fold:\n", pd.crosstab(pap["fold"], pap["class"]))
+    assert (pd.crosstab(mgg["fold"], mgg["class"]).values ==
+            pd.crosstab(pap["fold"], pap["class"]).values).all(), "stain counts differ"
+    return {"": out, "paired_mgg": mgg, "paired_pap": pap}
+# ----------------------------------------------------------------------
+# ----------------------------------------------------------------------
+
 CELL_REGISTRY = {
     "acevedo": process_acevedo,
     "helmholtz": process_MLL_Helmholtz,
     "lld": process_lld,
     "wbc_attr": process_wbcattr,
     "matek": process_matek,
+    "fnac": process_fnac,
 }

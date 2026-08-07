@@ -15,7 +15,7 @@ import re
 
 # use it to determine the best regularizatioon strength per encoder 
 # (smaller is stronger regularization, and larger is weaker regularization)
-C_GRID = [1e-3, 1e-2, 1e-1, 1, 10, 100]      # same grid for every encoder
+C_GRID = [1e-3, 1e-2, 1e-1, 1, 10, 100, 1e3, 1e4]      # same grid for every encoder
 
 
 INST_RE = re.compile(r"^(.*)_inst\d+\.png$")
@@ -58,30 +58,39 @@ def inner_cv(groups, n_splits=4, seed=0):
     return StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
 
 
-def probe(X_tr, y_tr, g_tr, X_te, y_te, seed=0):
-    """C is tuned inside the training data only; test is touched once."""
+
+def probe(X_tr, y_tr, g_tr, X_te, y_te, seed=0, max_search_n=53000):
     pipe = make_pipeline(
         StandardScaler(),
-        LogisticRegression(max_iter=5000, class_weight="balanced"),
+        LogisticRegression(max_iter=20000, tol=1e-3, class_weight="balanced"),
     )
-    cv = inner_cv(g_tr, seed=seed)
-    search = GridSearchCV(
-        pipe,
-        {"logisticregression__C": C_GRID},
-        cv=cv,
-        scoring="balanced_accuracy",
-        n_jobs=-1,
-        verbose=1,
-    )
-    fit_kwargs = {"groups": g_tr} if isinstance(cv, StratifiedGroupKFold) else {}
-    search.fit(X_tr, y_tr, **fit_kwargs)
- 
-    pred = search.predict(X_te)
+
+    # tune C on a subsample when the training set is very large
+    if max_search_n and len(y_tr) > max_search_n:
+        rng = np.random.RandomState(seed)
+        sub = rng.choice(len(y_tr), max_search_n, replace=False)
+        Xs, ys, gs = X_tr[sub], y_tr[sub], g_tr[sub]
+    else:
+        Xs, ys, gs = X_tr, y_tr, g_tr
+
+    cv = inner_cv(gs, seed=seed)
+    search = GridSearchCV(pipe, {"logisticregression__C": C_GRID}, cv=cv,
+                          scoring="balanced_accuracy", n_jobs=-1, verbose=0)
+    fit_kwargs = {"groups": gs} if isinstance(cv, StratifiedGroupKFold) else {}
+    search.fit(Xs, ys, **fit_kwargs)
+
+    # refit once on the FULL training set at the chosen C
+    best_C = search.best_params_["logisticregression__C"]
+    pipe.set_params(logisticregression__C=best_C)
+    pipe.fit(X_tr, y_tr)
+
+    pred = pipe.predict(X_te)
     return {
         "balanced_acc": balanced_accuracy_score(y_te, pred),
         "macro_f1": f1_score(y_te, pred, average="macro"),
-        "best_C": search.best_params_["logisticregression__C"],
+        "best_C": best_C,
         "n_train": len(y_tr),
+        "n_search": len(ys),
         "n_test": len(y_te),
     }
 

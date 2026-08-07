@@ -7,16 +7,20 @@ data_root: /l/users/roba.majzoub/scale
 output_dir: /l/users/roba.majzoub/scale/preprocessed          # null -> data_root
 
 datasets:
-  - acevedo
-  - wbc_attr
-  - lld
-  - helmholtz
-  - matek
-  - breakhis
-  - databiox
-  - kather5k
-  - patchcamelyon
-  - pannuke
+  # - acevedo
+  # - wbc_attr
+  # - lld
+  # - helmholtz
+  # - matek
+  # - breakhis
+  # - databiox
+  # - kather5k
+  # - nucls
+  # - patchcamelyon
+  # - pannuke
+  - pannuke_crops
+  # - tcga-til
+  # - fnac
 
 # optional per-dataset keyword arguments passed to the processing function
 options:
@@ -27,3 +31,6 @@ options:
   pannuke:
     crop_size: 64
     min_area: 20
+    write_crops: false
+  nucls:
+    splits_dir: /path/to/train_test_splits
