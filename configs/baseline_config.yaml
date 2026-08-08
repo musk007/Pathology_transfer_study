@@ -1,0 +1,66 @@
+# ResNet-18 reference baseline.
+# One fixed recipe for every dataset -- do NOT tune per dataset, or "reference
+# point" becomes "effort spent" and the numbers stop being comparable.
+
+data:
+  data_root: /l/users/roba.majzoub/scale
+
+  # Split handling is detected automatically from the CSV:
+  #   split contains 'test'          -> official train/val/test  (acevedo, wbc_attr, lld)
+  #   numeric `fold` column          -> leave-one-fold-out       (breakhis, databiox,
+  #                                                               kather5k, matek,
+  #                                                               helmholtz, nucls, fnac)
+  #   split is fold1/fold2/fold3     -> leave-one-fold-out       (pannuke)
+  #   neither                        -> 5-fold CV generated here (matek)
+  datasets:
+    # - key: acevedo
+
+    # - key: wbc_attr
+
+    - key: matek
+
+    - key: helmholtz
+      level: cell
+
+    - key: lld
+      level: cell
+
+    - key: breakhis
+
+    - key: databiox
+
+    - key: kather5k
+
+    - key: pannuke
+
+    - key: nucls
+
+    - key: fnac
+
+    - key: fnac
+      level: paired_mgg
+
+    - key: fnac
+      level: paired_pap
+
+training:
+  epochs: 30
+  batch_size: 64
+  lr: 0.0003
+  weight_decay: 0.05
+  warmup_frac: 0.1        # 3 of 30 epochs
+  val_frac: 0.1           # inner val carved from train, patient-grouped
+  n_folds: 5              # only for datasets with no split/fold column
+  cv_seed: 0              # MUST match linear_probe.py's seed for those datasets
+  seeds: [0, 1, 2]        # report mean +/- sd
+  num_workers: 4
+  device: cuda
+  log_every: 20           # steps between train-loss points
+
+wandb:
+  enabled: true
+  project: cross-scale-baselines
+  entity:                 # leave blank for your default entity
+
+output:
+  directory: /l/users/roba.majzoub/scale/baselines/
