@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
+medgemma,lld_tile,-1,0.7190150037954383,0.7014942505692604,0.01,1677,1677,692

@@ -30,7 +30,10 @@ label_mapper = {
     "patchcamelyon": "tissue",
     "databiox": "tissue",
     "pannuke": "tissue",
+    "pannuke_crops": "tissue",
     "nucls": "tissue",
+    "tcga-til": "tissue",
+    "fnac": "cellular",
 }
 
 # level -> (folder under data_root, registry of processing functions)

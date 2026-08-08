@@ -116,7 +116,7 @@ def evaluate(path, seed=0):
             te = d["splits"] == f
             tr = ~te
             r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
-                      d["X"][te], d["y"][te], seed)
+                      d["X"][te], d["y"][te], seed=0)
             rows.append({"model": model, "dataset": dataset,
                          "fold": int(f.replace("fold", "")), **r})
             print(f"  {f}: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
@@ -125,19 +125,19 @@ def evaluate(path, seed=0):
         tr = np.isin(d["splits"], ["train", "val"])
         te = d["splits"] == "test"
         r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
-                  d["X"][te], d["y"][te], seed)
+                  d["X"][te], d["y"][te], seed=0)
         rows.append({"model": model, "dataset": dataset, "fold": -1, **r})
         print(f"  test: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
 
     
  
     else:                                              # no split -> 5-fold CV
-        cv = inner_cv(d["groups"], n_splits=5, seed=seed)
+        cv = inner_cv(d["groups"], n_splits=5, seed=0)
         arg = (d["X"], d["y"], d["groups"]) if isinstance(cv, StratifiedGroupKFold) \
             else (d["X"], d["y"])
         for k, (tr, te) in enumerate(cv.split(*arg)):
             r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
-                      d["X"][te], d["y"][te], seed)
+                      d["X"][te], d["y"][te], seed=0)
             rows.append({"model": model, "dataset": dataset, "fold": k, **r})
             print(f"  fold {k}: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
     return rows

@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_test
+gigapath,wbc_attr,-1,0.9931963006512141,0.9932071716866506,1,7199,3099

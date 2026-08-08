@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
+dinobloom,lld_patient,-1,0.6,0.5666666666666667,0.001,34,34,13

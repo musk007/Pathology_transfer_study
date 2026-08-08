@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
+biomedclip,lld_cell,-1,0.43140875811602336,0.3463356363141271,0.001,8052,8052,2202

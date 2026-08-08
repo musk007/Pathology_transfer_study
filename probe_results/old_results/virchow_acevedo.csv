@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_test
+virchow,acevedo,-1,0.9789892829132677,0.9756731008694612,0.1,12946,4146

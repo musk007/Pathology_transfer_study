@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_test
+medgemma,acevedo,-1,0.9847043381509893,0.9834281530855228,0.1,12946,4146

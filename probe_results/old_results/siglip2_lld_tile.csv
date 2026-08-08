@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_test
+siglip2,lld_tile,-1,0.6744874721285674,0.6633082706766917,0.01,1677,692

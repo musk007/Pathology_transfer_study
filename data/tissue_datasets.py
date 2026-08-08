@@ -255,41 +255,46 @@ def process_databiox(data_root, dataset_name, dataset_df, label_type, **kwargs):
 
 # ----------------  PanNuke
 def process_pannuke(data_root, dataset_name, dataset_df, label_type,
-                    output_dir=None, crop_size=64, min_area=20, **kwargs):
+                    output_dir=None, crop_size=64, min_area=20,
+                    write_crops=True, **kwargs):
+    """write_crops=False rebuilds the CSV from the masks without touching
+    images.npy or re-saving any PNG. Crop paths are still recorded."""
     image_root = os.path.join(data_root, "PanNuke")
     crop_root = os.path.join(output_dir or image_root, "nucleus_crops")
-    for name in PANNUKE_CLASSES.values():
-        os.makedirs(os.path.join(crop_root, name), exist_ok=True)
- 
+    if write_crops:
+        for name in PANNUKE_CLASSES.values():
+            os.makedirs(os.path.join(crop_root, name), exist_ok=True)
+
     rows = []
     for fold in ["1", "2", "3"]:
-        images = np.load(os.path.join(
-            image_root, f"fold_{fold}/images/fold{fold}/images.npy"))
-        types = np.load(os.path.join(
-            image_root, f"fold_{fold}/images/fold{fold}/types.npy"))
-        masks = np.load(os.path.join(
-            image_root, f"fold_{fold}/masks/fold{fold}/masks.npy"))
- 
-        for i in tqdm(range(len(images)), desc=f"pannuke/fold{fold}"):
-            image = images[i].astype(np.uint8)      # stored as float
+        base = os.path.join(image_root, f"fold_{fold}")
+        types = np.load(os.path.join(base, f"images/fold{fold}/types.npy"))
+        masks = np.load(os.path.join(base, f"masks/fold{fold}/masks.npy"),
+                        mmap_mode="r")
+        images = (np.load(os.path.join(base, f"images/fold{fold}/images.npy"),
+                          mmap_mode="r") if write_crops else None)
+
+        for i in tqdm(range(len(masks)), desc=f"pannuke/fold{fold}"):
             organ = str(types[i])
             mask = masks[i]
- 
+            image = images[i].astype(np.uint8) if write_crops else None
+
             for channel, clss in PANNUKE_CLASSES.items():
                 inst_map = mask[:, :, channel]
                 inst_ids = np.unique(inst_map)
                 inst_ids = inst_ids[inst_ids > 0]
- 
+
                 for inst_id in inst_ids:
                     ys, xs = np.where(inst_map == inst_id)
- 
                     cy, cx = int(ys.mean()), int(xs.mean())
-                    crop = crop_nucleus(image, cy, cx, crop_size)
- 
+
                     name = f"fold{fold}_img{i:05d}_inst{int(inst_id)}.png"
                     crop_path = os.path.join(crop_root, clss, name)
-                    Image.fromarray(crop).save(crop_path)
- 
+
+                    if write_crops:
+                        crop = crop_nucleus(image, cy, cx, crop_size)
+                        Image.fromarray(crop).save(crop_path)
+
                     rows.append({
                         "dataset": dataset_name,
                         "image": os.path.abspath(crop_path),
@@ -310,8 +315,115 @@ def process_pannuke(data_root, dataset_name, dataset_df, label_type,
                         "magnification": "40x",
                         "stain": "H&E",
                     })
- 
+
     df = pd.concat([dataset_df, pd.DataFrame(rows)], ignore_index=True)
+
+    if not write_crops:                      # verify the crops really are there
+        missing = sum(not os.path.exists(p) for p in df["image"])
+        print(f"crops referenced but missing on disk: {missing}")
+
+    print(f"\n{len(df)} nuclei from {df['source_patch'].nunique()} patches")
+    print("\nnuclei per class:\n", df["class"].value_counts())
+    print("\nnuclei per organ:\n", df["organ"].value_counts())
+    print("\nclass per fold:\n", pd.crosstab(df["split"], df["class"]))
+
+    return {"": df}
+# -------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------
+
+
+# ----------------  PanNuke From Crops
+CROP_RE = re.compile(r"^fold(\d+)_img(\d+)_inst(\d+)\.png$")
+def process_pannuke_from_crops(data_root, dataset_name, dataset_df, label_type,
+                               output_dir=None, crop_dir=None,
+                               with_geometry=True, **kwargs):
+    image_root = os.path.join(data_root, "PanNuke")
+    crop_root = crop_dir or os.path.join(output_dir or image_root, "nucleus_crops")
+    channel_of = {v: k for k, v in PANNUKE_CLASSES.items()}
+ 
+    # ---- 1. read what is on disk
+    records = []
+    for clss in sorted(os.listdir(crop_root)):
+        if clss not in channel_of:
+            continue
+        for path in glob.glob(os.path.join(crop_root, clss, "*.png")):
+            m = CROP_RE.match(os.path.basename(path))
+            if not m:
+                continue
+            fold, img_idx, inst_id = (int(g) for g in m.groups())
+            records.append({
+                "image": os.path.abspath(path),
+                "class": clss,
+                "class_id": channel_of[clss],
+                "fold": fold,
+                "img_idx": img_idx,
+                "instance_id": inst_id,
+            })
+ 
+    crops = pd.DataFrame(records)
+    if crops.empty:
+        raise FileNotFoundError(f"no PanNuke crops found under {crop_root}")
+    print(f"found {len(crops)} crops in {crop_root}")
+ 
+    # ---- 2. organ from types.npy (small, always loaded)
+    organs = {}
+    for fold in sorted(crops["fold"].unique()):
+        t = np.load(os.path.join(
+            image_root, f"fold_{fold}/images/fold{fold}/types.npy"))
+        organs[fold] = t
+    crops["organ"] = [organs[f][i] for f, i in
+                      zip(crops["fold"], crops["img_idx"])]
+    crops["organ"] = crops["organ"].astype(str)
+ 
+    # ---- 3. centroid + area from masks.npy (optional, memory-mapped)
+    if with_geometry:
+        crops["centroid_y"] = -1
+        crops["centroid_x"] = -1
+        crops["area"] = -1
+ 
+        for fold in sorted(crops["fold"].unique()):
+            masks = np.load(os.path.join(
+                image_root, f"fold_{fold}/masks/fold{fold}/masks.npy"),
+                mmap_mode="r")
+            sub = crops[crops["fold"] == fold]
+ 
+            # one mask read per patch, not per nucleus
+            for img_idx, grp in tqdm(sub.groupby("img_idx"),
+                                     desc=f"pannuke/fold{fold} geometry"):
+                mask = np.asarray(masks[img_idx])
+                for row_i, r in grp.iterrows():
+                    inst_map = mask[:, :, r["class_id"]]
+                    ys, xs = np.where(inst_map == r["instance_id"])
+                    if len(ys) == 0:
+                        continue                    # crop with no matching id
+                    crops.at[row_i, "centroid_y"] = int(ys.mean())
+                    crops.at[row_i, "centroid_x"] = int(xs.mean())
+                    crops.at[row_i, "area"] = int(len(ys))
+ 
+        orphans = int((crops["area"] < 0).sum())
+        if orphans:
+            print(f"WARNING: {orphans} crops have no matching instance in the mask")
+ 
+    # ---- 4. assemble in the standard schema
+    crops["dataset"] = dataset_name
+    crops["label_type"] = label_type
+    crops["split"] = "fold" + crops["fold"].astype(str)
+    crops["patient_wise"] = 0
+    crops["patient"] = ""
+    crops["source_patch"] = ("fold" + crops["fold"].astype(str)
+                             + "_img" + crops["img_idx"].map("{:05d}".format))
+    crops["caption"] = ("an H&E image of a " + crops["class"]
+                        + " nucleus in " + crops["organ"].str.lower() + " tissue")
+    crops["magnification"] = "40x"
+    crops["stain"] = "H&E"
+ 
+    keep = ["dataset", "image", "class", "class_id", "label_type", "split",
+            "patient_wise", "patient", "caption", "organ", "source_patch",
+            "instance_id", "magnification", "stain"]
+    if with_geometry:
+        keep += ["centroid_y", "centroid_x", "area"]
+ 
+    df = pd.concat([dataset_df, crops[keep]], ignore_index=True)
  
     print(f"\n{len(df)} nuclei from {df['source_patch'].nunique()} patches")
     print("\nnuclei per class:\n", df["class"].value_counts())
@@ -329,6 +441,7 @@ def process_nucls(data_root, dataset_name, dataset_df, label_type,
                   subsets=("",), splits_dir=None, **kwargs):
     image_root = os.path.join(data_root, "NuCLS")
     crop_root = os.path.join(output_dir or image_root, "nucleus_crops")
+    breakpoint()
     for name in NUCLS_RAW_CLASSES.values():
         os.makedirs(os.path.join(crop_root, name), exist_ok=True)
 
@@ -374,13 +487,13 @@ def process_nucls(data_root, dataset_name, dataset_df, label_type,
                     continue
 
                 # 80 px at 0.2 um/px = 16 um, same tissue extent as PanNuke's 64 px
-                crop = crop_nucleus(image, cy, cx, NUCLS_CROP)
-                crop = np.asarray(Image.fromarray(crop).resize(
-                    (crop_size, crop_size), Image.BILINEAR))
+                # crop = crop_nucleus(image, cy, cx, NUCLS_CROP)
+                # crop = np.asarray(Image.fromarray(crop).resize(
+                #     (crop_size, crop_size), Image.BILINEAR))
 
                 name = f"{stem}_inst{int(idx):05d}.png"
                 crop_path = os.path.join(crop_root, clss, name)
-                Image.fromarray(crop).save(crop_path)
+                # Image.fromarray(crop).save(crop_path)
 
                 rows.append({
                     "dataset": dataset_name,
@@ -427,7 +540,7 @@ KATHER_NAME_RE = re.compile(r"(CRC-[A-Za-z]+-HE-\d+)")
 
 def process_kather5k(data_root, dataset_name, dataset_df, label_type,
                      n_folds=5, seed=0, **kwargs):
-    images_root = os.path.join(data_root, "Kather_texture_2016_image_tiles_5000")
+    images_root = os.path.join(data_root, "kather5k/Kather_texture_2016_image_tiles_5000")
     rows = []
 
     for clss_dir in sorted(os.listdir(images_root)):
@@ -470,11 +583,59 @@ def process_kather5k(data_root, dataset_name, dataset_df, label_type,
 # -------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------
 
+# ----------------  TCGA-TIL
+def process_til(data_root, dataset_name, dataset_df, label_type,
+                      studies=None, min_study_tiles=0, **kwargs):
+    """Driven by the metadata CSV. The 'pancancer' folder duplicates the
+    per-study folders and is not referenced by the metadata, so it is skipped."""
+    root = os.path.join(data_root, "til_tcga", "TCGA-TILs")
+    meta = pd.read_csv(os.path.join(root, "images-tcga-tils-metacsv"))
+
+    if studies:
+        meta = meta[meta["study"].isin(studies)]
+    if min_study_tiles:                      # blca/coad/ucec have <100 tiles
+        counts = meta["study"].value_counts()
+        meta = meta[meta["study"].isin(counts[counts >= min_study_tiles].index)]
+
+    rows = []
+    for r in tqdm(meta.itertuples(index=False), total=len(meta), desc="tcga_tils"):
+        clss = r.label.replace("til-", "")            # positive / negative
+        rows.append({
+            "dataset": dataset_name,
+            "image": os.path.abspath(os.path.join(root, r.path)),
+            "class": clss,
+            "class_id": 1 if clss == "positive" else 0,
+            "label_type": label_type,
+            "split": "val" if r.partition == "val" else r.partition,
+            "patient_wise": 1,
+            "patient": r.barcode,
+            "caption": f"an H&E image patch of tumor tissue "
+                       f"{'with' if clss == 'positive' else 'without'} "
+                       f"tumor-infiltrating lymphocytes",
+            "organ": r.study.upper(),                 # TCGA study code
+            "magnification": "20x",
+            "stain": "H&E",
+        })
+
+    df = pd.concat([dataset_df, pd.DataFrame(rows)], ignore_index=True)
+
+    print(f"\n{len(df)} tiles, {df['patient'].nunique()} patients, "
+          f"{df['organ'].nunique()} studies")
+    print("\nclass per split:\n", pd.crosstab(df["split"], df["class"]))
+    print("\npatients per split:\n", df.groupby("split")["patient"].nunique())
+    leak = df.groupby("patient")["split"].nunique()
+    print("patients spanning splits:", (leak > 1).sum())
+    return {"": df}
+# -------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------
+
 TISSUE_REGISTRY = {
     "kather5k": process_kather5k,
     "databiox": process_databiox,
     "breakhis": process_breakhis,
     "patchcamelyon": process_patchcamelyon,
     "pannuke": process_pannuke,
-    # "nucls": process_nucls,
+    "pannuke_crops": process_pannuke_from_crops,
+    "nucls": process_nucls,
+    "tcga-til": process_til,
 }

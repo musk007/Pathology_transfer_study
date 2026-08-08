@@ -1,0 +1,6 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
+dinobloom,helmholtz_patient,0,0.72,0.7264652014652014,1.0,151,151,38
+dinobloom,helmholtz_patient,1,0.9142857142857143,0.9160439560439559,0.1,151,151,38
+dinobloom,helmholtz_patient,2,0.8083333333333332,0.7944444444444444,0.001,151,151,38
+dinobloom,helmholtz_patient,3,0.8511904761904763,0.8511904761904763,0.01,151,151,38
+dinobloom,helmholtz_patient,4,0.8523809523809526,0.8553699633699633,0.01,152,152,37

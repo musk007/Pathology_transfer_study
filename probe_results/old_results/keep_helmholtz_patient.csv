@@ -1,0 +1,6 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
+keep,helmholtz_patient,0,0.72,0.7176190476190476,1.0,151,151,38
+keep,helmholtz_patient,1,0.7885714285714286,0.7994810744810745,0.1,151,151,38
+keep,helmholtz_patient,2,0.75,0.7170135746606334,0.1,151,151,38
+keep,helmholtz_patient,3,0.7461904761904762,0.745934065934066,1.0,151,151,38
+keep,helmholtz_patient,4,0.6933333333333334,0.6995213675213675,0.1,152,152,37
