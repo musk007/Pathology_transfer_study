@@ -57,3 +57,9 @@ python run_feature_extraction.py --config configs/feature_extaction_config.yaml
 ```
 python linear_probe.py --features_dir /features/ --out_dir ./probe_results
 ```
+
+#### Baseline training
+We train ResNet18 baselines for each dataset for the task of classification. You can retrain the baselines using
+```
+python baseline_trainer.py --config configs/baseline_config.yaml --datasets kather5k
+```

@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
+medgemma,tcga-til,-1,0.9015708667951308,0.8573698182273591,0.001,247822,53000,56275

@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
+phikon,acevedo,-1,0.9740200382016985,0.9715876771964054,0.01,12946,12946,4146

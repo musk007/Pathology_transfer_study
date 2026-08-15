@@ -1,0 +1,4 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+cellvit,pannuke,1,0.7414750534190321,0.6511937070764178,0.1,126526,53000,63218,5,5,
+cellvit,pannuke,2,0.7394559194504563,0.6450652245632884,0.1,129872,53000,59872,5,5,
+cellvit,pannuke,3,0.7262873657007602,0.6491267687078552,0.1,123090,53000,66654,5,5,

@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
+gigapath,lld_patient,-1,0.55,0.5252747252747253,0.01,34,34,13

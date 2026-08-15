@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
+siglip2,tcga-til,-1,0.879218738525848,0.8305406857886084,10,247822,53000,56275

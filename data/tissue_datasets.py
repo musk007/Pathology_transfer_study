@@ -13,7 +13,7 @@ from tqdm import tqdm
 import glob
 import warnings
  
-from data.labelMaps import DATABIOX_GRADE_MAP, PANNUKE_CLASSES, NUCLS_RAW_CLASSES
+from data.labelMaps import DATABIOX_GRADE_MAP, PANNUKE_CLASSES, NUCLS_RAW_CLASSES, BREAKHIS_TYPE_MAP
 
 # ----------------------------   Helper functions    ----------------------------
 
@@ -91,8 +91,13 @@ def process_breakhis(data_root, dataset_name, dataset_df, label_type, **kwargs):
                     rows.append({
                         "dataset": dataset_name,
                         "image": os.path.abspath(os.path.join(dirpath, img)),
+                        # "class": tumor_type,                # benign / malignant
+                        # "class_id": BREAKHIS_TYPE_MAP[tumor_type],
+                        # "binary_class": tumor_class,        # benign / malignant
                         "class": tumor_class,                # benign / malignant
                         "class_id": 0 if tumor_class == "benign" else 1,
+                        "subtype": tumor_type,               # 8-way, kept for the appendix
+                        "subtype_id": BREAKHIS_TYPE_MAP[tumor_type],
                         "tumor_type": tumor_type,            # 8-way label
                         "label_type": label_type,
                         "split": "",
@@ -109,7 +114,7 @@ def process_breakhis(data_root, dataset_name, dataset_df, label_type, **kwargs):
     from sklearn.model_selection import StratifiedGroupKFold
     df["fold"] = -1
     sgkf = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=0)
-    for fold, (_, test_idx) in enumerate(sgkf.split(df, df["class"], df["patient"])):
+    for fold, (_, test_idx) in enumerate(sgkf.split(df, df["subtype"], df["patient"])):
         df.loc[test_idx, "fold"] = fold
  
     # sanity check: no patient may appear in more than one fold
@@ -121,8 +126,8 @@ def process_breakhis(data_root, dataset_name, dataset_df, label_type, **kwargs):
     print(f"\n{len(df)} images, {df['patient'].nunique()} patients, ")
     print("\ntumor type x magnification:")
     print(pd.crosstab(df["tumor_type"], df["magnification"]))
-    print("\npatients per fold:")
-    print(df.groupby("fold")["patient"].nunique())
+    print("\npatients per subtype:")
+    print(df.groupby("subtype")["patient"].nunique().sort_values())
     print("\nclass balance per fold:")
     print(pd.crosstab(df["fold"], df["class"]))
  
@@ -134,12 +139,13 @@ def process_breakhis(data_root, dataset_name, dataset_df, label_type, **kwargs):
 def process_patchcamelyon(data_root, dataset_name, dataset_df, label_type, **kwargs):
     rows = []
     for split in ["train", "valid", "test"]:
+        image_root = os.path.join(data_root, "pcam")
         meta_path = os.path.join(
-            data_root, f"camelyonpatch_level_2_split_{split}_meta.csv")
+            image_root, f"camelyonpatch_level_2_split_{split}_meta.csv")
         meta = pd.read_csv(meta_path)
  
         for clss in ["normal", "tumor"]:
-            patch_dir = os.path.join(data_root, "patches", split, clss)
+            patch_dir = os.path.join(image_root, "patches", split, clss)
  
             for img in tqdm(sorted(os.listdir(patch_dir)), desc=f"pcam/{split}/{clss}"):
  
@@ -338,7 +344,7 @@ def process_pannuke_from_crops(data_root, dataset_name, dataset_df, label_type,
                                output_dir=None, crop_dir=None,
                                with_geometry=True, **kwargs):
     image_root = os.path.join(data_root, "PanNuke")
-    crop_root = crop_dir or os.path.join(output_dir or image_root, "nucleus_crops")
+    crop_root = crop_dir or os.path.join(image_root, "nucleus_crops")
     channel_of = {v: k for k, v in PANNUKE_CLASSES.items()}
  
     # ---- 1. read what is on disk
@@ -441,7 +447,7 @@ def process_nucls(data_root, dataset_name, dataset_df, label_type,
                   subsets=("",), splits_dir=None, **kwargs):
     image_root = os.path.join(data_root, "NuCLS")
     crop_root = os.path.join(output_dir or image_root, "nucleus_crops")
-    breakpoint()
+ 
     for name in NUCLS_RAW_CLASSES.values():
         os.makedirs(os.path.join(crop_root, name), exist_ok=True)
 
@@ -585,28 +591,37 @@ def process_kather5k(data_root, dataset_name, dataset_df, label_type,
 
 # ----------------  TCGA-TIL
 def process_til(data_root, dataset_name, dataset_df, label_type,
-                      studies=None, min_study_tiles=0, **kwargs):
-    """Driven by the metadata CSV. The 'pancancer' folder duplicates the
-    per-study folders and is not referenced by the metadata, so it is skipped."""
-    root = os.path.join(data_root, "til_tcga", "TCGA-TILs")
-    meta = pd.read_csv(os.path.join(root, "images-tcga-tils-metacsv"))
+                      images_dirname="images", min_study_tiles=0,
+                      studies=None, verify=False, **kwargs):
+    """
+    Driven by images-tcga-tils-metadata.csv. The `pancancer` folder is symlinks
+    to the per-study folders and is absent from the metadata, so it is skipped.
+    Official partitions are barcode-disjoint (verified: 0 of 2141 span splits).
+    """
+    root = os.path.join(data_root, "til_tcga")
+    meta = pd.read_csv(os.path.join(root, "images-tcga-tils-metadata.csv"))
 
     if studies:
         meta = meta[meta["study"].isin(studies)]
-    if min_study_tiles:                      # blca/coad/ucec have <100 tiles
+    if min_study_tiles:
         counts = meta["study"].value_counts()
         meta = meta[meta["study"].isin(counts[counts >= min_study_tiles].index)]
 
+    # metadata paths are 'images-tcga-tils/<study>/...'; on disk it is 'images/'
+    rel = meta["path"].str.replace(r"^images-tcga-tils/", f"{images_dirname}/",
+                                   regex=True)
+
     rows = []
-    for r in tqdm(meta.itertuples(index=False), total=len(meta), desc="tcga_tils"):
+    for r, p in tqdm(zip(meta.itertuples(index=False), rel),
+                     total=len(meta), desc="tcga_tils"):
         clss = r.label.replace("til-", "")            # positive / negative
         rows.append({
             "dataset": dataset_name,
-            "image": os.path.abspath(os.path.join(root, r.path)),
+            "image": os.path.abspath(os.path.join(root, p)),
             "class": clss,
             "class_id": 1 if clss == "positive" else 0,
             "label_type": label_type,
-            "split": "val" if r.partition == "val" else r.partition,
+            "split": r.partition,                     # train / val / test
             "patient_wise": 1,
             "patient": r.barcode,
             "caption": f"an H&E image patch of tumor tissue "
@@ -619,12 +634,17 @@ def process_til(data_root, dataset_name, dataset_df, label_type,
 
     df = pd.concat([dataset_df, pd.DataFrame(rows)], ignore_index=True)
 
+    if verify:                                        # slow: stats every file
+        missing = sum(not os.path.exists(p) for p in df["image"])
+        print(f"images referenced but missing on disk: {missing}")
+
     print(f"\n{len(df)} tiles, {df['patient'].nunique()} patients, "
           f"{df['organ'].nunique()} studies")
     print("\nclass per split:\n", pd.crosstab(df["split"], df["class"]))
     print("\npatients per split:\n", df.groupby("split")["patient"].nunique())
-    leak = df.groupby("patient")["split"].nunique()
-    print("patients spanning splits:", (leak > 1).sum())
+    print("patients spanning splits:",
+          (df.groupby("patient")["split"].nunique() > 1).sum())
+    print("\ntiles per study:\n", df["organ"].value_counts())
     return {"": df}
 # -------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------

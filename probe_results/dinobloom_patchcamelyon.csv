@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+dinobloom,patchcamelyon,-1,0.8572651222571395,0.8563446032140342,0.01,262144,53000,32768,2,2,

@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
+virchow,tcga-til,-1,0.9296487208572375,0.8988481867310377,0.001,247822,53000,56275

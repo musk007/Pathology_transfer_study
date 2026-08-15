@@ -1,0 +1,6 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+cellvit,helmholtz_patient,0,0.68,0.6872222222222223,100.0,151,151,38,5,5,
+cellvit,helmholtz_patient,1,0.6457142857142857,0.6378354978354979,0.01,151,151,38,5,5,
+cellvit,helmholtz_patient,2,0.75,0.740463458110517,1.0,151,151,38,5,5,
+cellvit,helmholtz_patient,3,0.7461904761904762,0.7514328808446455,1.0,151,151,38,5,5,
+cellvit,helmholtz_patient,4,0.6599999999999999,0.6568098568098568,0.01,152,152,37,5,5,

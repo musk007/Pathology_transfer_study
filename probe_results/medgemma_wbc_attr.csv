@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
+medgemma,wbc_attr,-1,0.9926702300444251,0.9925630828453447,0.1,7199,7199,3099

@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_test
-keep,acevedo,-1,0.9786886849003911,0.976112374369059,0.1,12946,4146

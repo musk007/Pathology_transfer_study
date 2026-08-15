@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
-gigapath,lld_tile,-1,0.7191381692909554,0.6940956886825295,0.01,1677,1677,692

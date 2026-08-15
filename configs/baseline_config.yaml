@@ -13,35 +13,42 @@ data:
   #   split is fold1/fold2/fold3     -> leave-one-fold-out       (pannuke)
   #   neither                        -> 5-fold CV generated here (matek)
   datasets:
-    # - key: acevedo
+    - key: acevedo
 
-    # - key: wbc_attr
-
+    - key: wbc_attr
+    
     - key: matek
-
+    
     - key: helmholtz
       level: cell
-
+    
     - key: lld
       level: cell
+    
+    - key: lld
+      level: tile
 
     - key: breakhis
-
+    
     - key: databiox
-
-    - key: kather5k
-
+    
     - key: pannuke
+    
+    - key: kather5k
 
     - key: nucls
 
     - key: fnac
 
     - key: fnac
-      level: paired_mgg
+      level: paired_pap
 
     - key: fnac
-      level: paired_pap
+      level: paired_mgg
+
+    - key: tcga-til
+
+    - key: patchcamelyon
 
 training:
   epochs: 30
@@ -53,7 +60,7 @@ training:
   n_folds: 5              # only for datasets with no split/fold column
   cv_seed: 0              # MUST match linear_probe.py's seed for those datasets
   seeds: [0, 1, 2]        # report mean +/- sd
-  num_workers: 4
+  num_workers: 8
   device: cuda
   log_every: 20           # steps between train-loss points
 

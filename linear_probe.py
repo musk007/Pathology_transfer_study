@@ -75,7 +75,7 @@ def probe(X_tr, y_tr, g_tr, X_te, y_te, seed=0, max_search_n=53000):
 
     cv = inner_cv(gs, seed=seed)
     search = GridSearchCV(pipe, {"logisticregression__C": C_GRID}, cv=cv,
-                          scoring="balanced_accuracy", n_jobs=-1, verbose=0)
+                          scoring="balanced_accuracy", n_jobs=4, verbose=0)
     fit_kwargs = {"groups": gs} if isinstance(cv, StratifiedGroupKFold) else {}
     search.fit(Xs, ys, **fit_kwargs)
 
@@ -92,6 +92,9 @@ def probe(X_tr, y_tr, g_tr, X_te, y_te, seed=0, max_search_n=53000):
         "n_train": len(y_tr),
         "n_search": len(ys),
         "n_test": len(y_te),
+        "n_classes_test": len(set(y_te)),
+        "n_classes_train": len(set(y_tr)),
+        "missing_in_test": ";".join(sorted(set(y_tr) - set(y_te))),
     }
 
 
@@ -108,6 +111,9 @@ def evaluate(path, seed=0):
             tr = ~te
             r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
                       d["X"][te], d["y"][te], seed)
+            print(f"n_classes_test : {r['n_classes_test']}")
+            print(f"n_classes_train : {r['n_classes_train']}")
+            print(f"missing_in_test : {r['missing_in_test']}")
             rows.append({"model": model, "dataset": dataset, "fold": int(k), **r})
             print(f"  fold {k}: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
     
@@ -117,6 +123,9 @@ def evaluate(path, seed=0):
             tr = ~te
             r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
                       d["X"][te], d["y"][te], seed=0)
+            print(f"n_classes_test : {r['n_classes_test']}")
+            print(f"n_classes_train : {r['n_classes_train']}")
+            print(f"missing_in_test : {r['missing_in_test']}")
             rows.append({"model": model, "dataset": dataset,
                          "fold": int(f.replace("fold", "")), **r})
             print(f"  {f}: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
@@ -126,6 +135,9 @@ def evaluate(path, seed=0):
         te = d["splits"] == "test"
         r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
                   d["X"][te], d["y"][te], seed=0)
+        print(f"n_classes_test : {r['n_classes_test']}")
+        print(f"n_classes_train : {r['n_classes_train']}")
+        print(f"missing_in_test : {r['missing_in_test']}")
         rows.append({"model": model, "dataset": dataset, "fold": -1, **r})
         print(f"  test: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
 
@@ -138,6 +150,9 @@ def evaluate(path, seed=0):
         for k, (tr, te) in enumerate(cv.split(*arg)):
             r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
                       d["X"][te], d["y"][te], seed=0)
+            print(f"n_classes_test : {r['n_classes_test']}")
+            print(f"n_classes_train : {r['n_classes_train']}")
+            print(f"missing_in_test : {r['missing_in_test']}")
             rows.append({"model": model, "dataset": dataset, "fold": k, **r})
             print(f"  fold {k}: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
     return rows

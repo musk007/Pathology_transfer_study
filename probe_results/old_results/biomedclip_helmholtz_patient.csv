@@ -1,6 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_test
-biomedclip,helmholtz_patient,0,0.6285714285714286,0.5892533936651584,1.0,151,38
-biomedclip,helmholtz_patient,1,0.7885714285714286,0.7823776223776224,0.1,151,38
-biomedclip,helmholtz_patient,2,0.7916666666666667,0.7626349206349207,0.01,151,38
-biomedclip,helmholtz_patient,3,0.7595238095238096,0.7355921855921856,0.01,151,38
-biomedclip,helmholtz_patient,4,0.7152380952380952,0.7138375350140056,0.1,152,37

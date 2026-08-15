@@ -12,13 +12,13 @@ datasets:
   # - lld
   # - helmholtz
   # - matek
-  # - breakhis
+  - breakhis
   # - databiox
   # - kather5k
   # - nucls
   # - patchcamelyon
   # - pannuke
-  - pannuke_crops
+  # - pannuke_crops
   # - tcga-til
   # - fnac
 

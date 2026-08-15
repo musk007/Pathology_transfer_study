@@ -9,11 +9,11 @@ import torch
 from torchvision import transforms
 from timm.layers import SwiGLUPacked
 from PIL import Image
+# import CONCH.conch.open_clip_custom as conch_buildup
 import encoders.CONCH.conch.open_clip_custom as conch_buildup
-# import models.CONCH.conch.open_clip_custom as conch_buildup
 import torch.nn as nn
 
-from models.segmentation.cell_segmentation.cellvit import CellViTSAM
+from models.segmentation.cell_segmentation.cellvit import CellViTSAM, CellViT256
 from utils.tools import unflatten_dict
 from transformers import AutoImageProcessor, AutoModel, AutoTokenizer
 
@@ -40,7 +40,9 @@ def build_uni():
                 'dynamic_img_size': True
             }
     model = timm.create_model("hf-hub:MahmoodLab/UNI2-h", pretrained=True, **timm_kwargs)
-    transform = create_transform(**resolve_data_config(model.pretrained_cfg, model=model))
+    cfg = resolve_data_config(model.pretrained_cfg, model=model)
+    cfg["crop_pct"] = 1.0
+    transform = create_transform(**cfg)
     
     
     print("*"*12)
@@ -55,7 +57,9 @@ def build_virchow():
     from open_clip import create_model_from_pretrained, get_tokenizer
     # need to specify MLP layer and activation function for proper init
     model = timm.create_model("hf-hub:paige-ai/Virchow2", pretrained=True, mlp_layer=SwiGLUPacked, act_layer=torch.nn.SiLU)
-    transforms = create_transform(**resolve_data_config(model.pretrained_cfg, model=model))
+    cfg = resolve_data_config(model.pretrained_cfg, model=model)
+    cfg["crop_pct"] = 1.0
+    transforms = create_transform(**cfg)
     
     print("*"*12)
     print("Virchow2 successfully created ....")
@@ -72,8 +76,8 @@ def build_gigapath():
 
     transform = transforms.Compose(
         [
-            transforms.Resize(256, interpolation=transforms.InterpolationMode.BICUBIC),
-            transforms.CenterCrop(224),
+            transforms.Resize((224, 224), interpolation=transforms.InterpolationMode.BICUBIC),
+
             transforms.ToTensor(),
             transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
         ]
@@ -117,7 +121,7 @@ def build_dinobloom(checkpoint_path):
     model = torch.hub.load(
         "facebookresearch/dinov2",
         "dinov2_vitl14",
-        pretrained=False,
+        pretrained=True,
     )
 
     checkpoint = torch.load(checkpoint_path, map_location="cpu")
@@ -133,22 +137,19 @@ def build_dinobloom(checkpoint_path):
         torch.zeros(1, 257, 1024)
     )
 
-    # missing, unexpected = model.load_state_dict(
-    #     state_dict,
-    #     strict=False,
-    # )
+    missing, unexpected = model.load_state_dict(
+        state_dict,
+        strict=False,
+    )
 
-    # print("Missing keys:", missing)
-    # print("Unexpected keys:", unexpected)
+    print("Missing keys:", missing)
+    print("Unexpected keys:", unexpected)
 
     
 
     transform = transforms.Compose([
-        transforms.Resize(
-            256,
-            interpolation=transforms.InterpolationMode.BICUBIC,
-        ),
-        transforms.CenterCrop(224),
+        transforms.Resize((224, 224), interpolation=transforms.InterpolationMode.BICUBIC),
+
         transforms.ToTensor(),
         transforms.Normalize(
             mean=(0.485, 0.456, 0.406),
@@ -165,12 +166,9 @@ def build_dinobloom(checkpoint_path):
 #######   reddino  
 def build_reddino():
     model = timm.create_model("hf_hub:Snarcy/RedDino-large", pretrained=True)
-    transform = transforms.Compose([
-        transforms.Resize((224, 224)),
-        transforms.ToTensor(),
-        transforms.Normalize(mean=[0.485, 0.456, 0.406],
-                            std=[0.229, 0.224, 0.225]),
-    ])
+    cfg = resolve_data_config(model.pretrained_cfg, model=model)
+    cfg["crop_pct"] = 1.0
+    transform = create_transform(**cfg)
     
 
     print("*"*12)
@@ -197,8 +195,8 @@ def build_keep():
     tokenizer = AutoTokenizer.from_pretrained("Astaxanthin/KEEP", trust_remote_code=True)
     
     transform = transforms.Compose([
-        transforms.Resize(size=224, interpolation=transforms.InterpolationMode.BICUBIC),
-        transforms.CenterCrop(size=(224, 224)),
+        transforms.Resize((224, 224), interpolation=transforms.InterpolationMode.BICUBIC),
+
         transforms.ToTensor(),
         transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225))
     ])
@@ -217,9 +215,10 @@ def build_optimus():
     )
     
     transform = transforms.Compose([
+        transforms.Resize((224, 224), interpolation=transforms.InterpolationMode.BICUBIC),
         transforms.ToTensor(),
         transforms.Normalize(
-            mean=(0.707223, 0.578729, 0.703617), 
+            mean=(0.707223, 0.578729, 0.703617),
             std=(0.211883, 0.230117, 0.177517)
         ),
     ])
@@ -239,70 +238,78 @@ class CellViTEncoder(nn.Module):
 
     def forward(self, images):
         outputs = self.model(images, retrieve_tokens=True)
+        tokens = outputs["tokens"]
+        if isinstance(tokens, (list, tuple)):     # SAM variant returns a list
+            tokens = tokens[-1]
 
-        # Deepest encoder feature map
-        tokens = outputs["tokens"][-1]
-
-        # [B, C, H, W] -> [B, C]
-        if tokens.ndim == 4:
+        if tokens.ndim == 4:                      # [B, C, H, W]
             tokens = tokens.mean(dim=(2, 3))
-
-        # [B, N, C] -> [B, C]
-        elif tokens.ndim == 3:
+        elif tokens.ndim == 3:                    # [B, N, C]
             tokens = tokens.mean(dim=1)
-
         return tokens
         
-def build_cellvit(checkpoint_path):
+def build_cellvit(checkpoint_path, input_size=None):
+    """
+    Handles both released variants; the backbone is read from the checkpoint.
+        CellViT-SAM-H  -> vit_structure 'SAM-B/L/H',  1024 px input
+        CellViT-256    -> vit_structure 'ViT256',      256 px input
+    """
     checkpoint = torch.load(checkpoint_path, map_location="cpu")
     config = unflatten_dict(checkpoint["config"], ".")
+    backbone = str(config["model"]["backbone"])
 
-    model = CellViTSAM(
-        model_path=None,
+    common = dict(
         num_nuclei_classes=config["data"]["num_nuclei_classes"],
         num_tissue_classes=config["data"]["num_tissue_classes"],
-        vit_structure=config["model"]["backbone"],
         regression_loss=config["model"].get("regression_loss", False),
     )
+
+    if backbone.upper().startswith("SAM"):
+        model = CellViTSAM(model_path=None, vit_structure=backbone, **common)
+        default_size, variant = 1024, f"CellViT-{backbone}"
+    else:                                        # ViT256 / HIPT
+        model = CellViT256(model256_path=None, **common)
+        default_size, variant = 256, "CellViT-256"
 
     model.load_state_dict(checkpoint["model_state_dict"])
     model = CellViTEncoder(model)
 
-    mean = config.get("transformations", {}).get(
-        "normalize", {}
-    ).get("mean", (0.5, 0.5, 0.5))
-
-    std = config.get("transformations", {}).get(
-        "normalize", {}
-    ).get("std", (0.5, 0.5, 0.5))
+    norm = config.get("transformations", {}).get("normalize", {})
+    mean = norm.get("mean", (0.5, 0.5, 0.5))
+    std = norm.get("std", (0.5, 0.5, 0.5))
+    size = input_size or default_size
 
     transform = transforms.Compose([
-        transforms.Resize((1024, 1024)),
+        transforms.Resize((size, size), interpolation=transforms.InterpolationMode.BICUBIC),
         transforms.ToTensor(),
         transforms.Normalize(mean=mean, std=std),
     ])
-    # device = ('cuda' if torch.cuda.is_available() else 'cpu')
-    # model.to(device)
 
     print("*"*12)
-    print("CellViT encoder successfully created ....")
+    print(f"{variant} encoder successfully created (input {size}px) ....")
     print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
     print("*"*12)
     return model, transform
 
+#######   MedGemma1.5  
 def build_medgemma():
-    from transformers import AutoModelForImageTextToText
+    from transformers import AutoModelForImageTextToText, AutoProcessor
 
     model_id = "google/medgemma-1.5-4b-it"
 
     whole_model = AutoModelForImageTextToText.from_pretrained(
         model_id,
-        torch_dtype=torch.bfloat16,
-        device_map="auto",
+        dtype=torch.bfloat16
     )
-    processor = AutoProcessor.from_pretrained(model_id)
     model = whole_model.model.vision_tower
-
+    transform = transforms.Compose([
+        transforms.Resize(
+            (whole_model.config.vision_config.image_size,) * 2,
+            interpolation=transforms.InterpolationMode.BICUBIC,
+        ),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=(0.5, 0.5, 0.5), std=(0.5, 0.5, 0.5)),
+    ])
     print("*"*12)
     print("MedGemma1.5 successfully created ....")
     print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
@@ -318,8 +325,8 @@ def build_dinov2():
 
     transform = transforms.Compose(
         [
-            transforms.Resize(518, interpolation=transforms.InterpolationMode.BICUBIC),
-            transforms.CenterCrop(518),
+            transforms.Resize((518, 518), interpolation=transforms.InterpolationMode.BICUBIC),
+
             transforms.ToTensor(),
             transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
         ]
@@ -331,6 +338,7 @@ def build_dinov2():
     print("*"*12)
     return model, transform
 
+#######   SigLip2
 def build_siglip():
     model = AutoModel.from_pretrained("google/siglip2-base-patch16-224")
     model = model.vision_model          # returns pooler_output, no dispatch needed
@@ -379,22 +387,64 @@ def model_constructor(model_name, **kwargs):
     return constructor(**kwargs)
 
 
-# model_constructor(model_name='uni')   # successful
-# model_constructor(model_name='virchow')   # successful
-# model_constructor(model_name='gigapath')   # successful
-# model_constructor(model_name='conch')   # successful
-# model_constructor(model_name='phikon')   # successful
-# model_constructor(
+# _, transform = model_constructor(model_name='uni')   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")
+# _, transform = model_constructor(model_name='virchow')   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")
+# _, transform = model_constructor(model_name='gigapath')   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")
+# _, _, transform = model_constructor(model_name='conch')   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")
+# _, transform = model_constructor(model_name='phikon')   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")
+# _, transform = model_constructor(
 #     model_name='dinobloom', 
-#     checkpoint_path="/home/roba.majzoub/research/scale/models/checkpoints/DinoBloom-L.pth"
+#     checkpoint_path="/home/roba.majzoub/research/scale/encoders/checkpoints/DinoBloom-L.pth"
 #     )   # successful
-# model_constructor(model_name='reddino')   # successful
-# model_constructor(model_name='biomedclip')   # successful
-# model_constructor(model_name='keep')   # successful
-# model_constructor(model_name='optimus')   # successful
-# model_constructor(model_name='cellvit', 
-#                     checkpoint_path="/home/roba.majzoub/research/scale/models/checkpoints/CellViT-SAM-H-x40.pth"
+# print(transform)
+# print("****"*10)
+# print("\n")
+# _, transform = model_constructor(model_name='reddino')   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")
+# _, _, transform = model_constructor(model_name='biomedclip')   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")
+# _, _, transform = model_constructor(model_name='keep')   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")
+# _, transform = model_constructor(model_name='optimus')   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")
+# _, transform = model_constructor(model_name='cellvit', 
+#                     checkpoint_path="/home/roba.majzoub/research/scale/encoders/checkpoints/CellViT-SAM-H-x40.pth"
 #                     )   # successful
-# model_constructor(model_name='medgemma')   # successful
-# model_constructor(model_name='dinov2')   # successful
-# model_constructor(model_name='siglip')   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")
+# _, transform = model_constructor(model_name='medgemma')   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")
+# _, transform = model_constructor(model_name='dinov2')   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")
+# _, transform = model_constructor(model_name='siglip2')   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")

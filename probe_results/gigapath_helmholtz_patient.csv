@@ -1,0 +1,6 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
+gigapath,helmholtz_patient,0,0.76,0.7633699633699633,0.01,151,151,38
+gigapath,helmholtz_patient,1,0.72,0.7314102564102564,0.1,151,151,38
+gigapath,helmholtz_patient,2,0.8666666666666668,0.8520074696545284,0.01,151,151,38
+gigapath,helmholtz_patient,3,0.8011904761904762,0.7951298701298702,100.0,151,151,38
+gigapath,helmholtz_patient,4,0.6466666666666667,0.6408095238095238,0.001,152,152,37
