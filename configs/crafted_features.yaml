@@ -1,0 +1,48 @@
+# Low-level handcrafted baseline.
+#
+#   python extract_handcrafted.py --config configs/handcrafted_config.yaml
+#
+# Writes handcrafted_<dataset>.pt into output.directory, in the same payload
+# format as the FM extractors. linear_probe.py then reads it as a 15th "model"
+# named `handcrafted` with no changes needed.
+#
+# There is no `models:` block -- the descriptor is the model. Only `data:` and
+# `output:` are read; `extraction:` controls the loader.
+
+data:
+  data_root: /l/users/roba.majzoub/scale
+
+  datasets:
+    # -------- dissociated single cells
+    - key: acevedo
+    - key: wbc_attr
+    - key: matek
+    - key: helmholtz
+      level: cell
+    - key: lld
+      level: cell
+
+    # -------- dissociated cell clusters (cytology)
+    - key: fnac
+    - key: fnac
+      level: paired_mgg
+    - key: fnac
+      level: paired_pap
+
+    # -------- sectioned nuclei
+    - key: pannuke
+    - key: nucls
+
+    # -------- sectioned tissue
+    - key: breakhis
+    - key: databiox
+    - key: kather5k
+    - key: patchcamelyon
+    - key: tcga_tils
+
+output:
+  directory: /l/users/roba.majzoub/scale/handCrafted
+
+extraction:
+  batch_size: 64
+  num_workers: 8        # CPU-bound: raise to match available cores
