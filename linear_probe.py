@@ -11,6 +11,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.metrics import balanced_accuracy_score, f1_score
 from tqdm import tqdm
 import re
+from bootstrap_ci import bootstrap_ci
 
 
 # use it to determine the best regularizatioon strength per encoder 
@@ -30,7 +31,7 @@ def _derive_groups(paths):
 def load(path, normalize=True):
     d = torch.load(path, map_location="cpu")
     X = d.get("features", d.get("image_features")).float()
-    if normalize:
+    if normalize and not str(d.get("feature_type", "")).startswith("handcrafted"):
         X = torch.nn.functional.normalize(X, dim=-1)
     X = X.numpy()
     paths = np.array([str(p) for p in d.get("image_paths", [""] * len(X))])
@@ -85,9 +86,11 @@ def probe(X_tr, y_tr, g_tr, X_te, y_te, seed=0, max_search_n=53000):
     pipe.fit(X_tr, y_tr)
 
     pred = pipe.predict(X_te)
+    ci = bootstrap_ci(y_te, pred, g_te, n_boot=1000, seed=seed)
     return {
-        "balanced_acc": balanced_accuracy_score(y_te, pred),
-        "macro_f1": f1_score(y_te, pred, average="macro"),
+        **ci,
+        # "balanced_acc": balanced_accuracy_score(y_te, pred),
+        # "macro_f1": f1_score(y_te, pred, average="macro"),
         "best_C": best_C,
         "n_train": len(y_tr),
         "n_search": len(ys),
@@ -110,7 +113,7 @@ def evaluate(path, seed=0):
             te = d["folds"] == k
             tr = ~te
             r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
-                      d["X"][te], d["y"][te], seed)
+                      d["X"][te], d["y"][te], d["groups"][te], seed)
             print(f"n_classes_test : {r['n_classes_test']}")
             print(f"n_classes_train : {r['n_classes_train']}")
             print(f"missing_in_test : {r['missing_in_test']}")
@@ -122,7 +125,7 @@ def evaluate(path, seed=0):
             te = d["splits"] == f
             tr = ~te
             r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
-                      d["X"][te], d["y"][te], seed=0)
+                      d["X"][te], d["y"][te], d["groups"][te], seed)
             print(f"n_classes_test : {r['n_classes_test']}")
             print(f"n_classes_train : {r['n_classes_train']}")
             print(f"missing_in_test : {r['missing_in_test']}")
@@ -134,7 +137,7 @@ def evaluate(path, seed=0):
         tr = np.isin(d["splits"], ["train", "val"])
         te = d["splits"] == "test"
         r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
-                  d["X"][te], d["y"][te], seed=0)
+                      d["X"][te], d["y"][te], d["groups"][te], seed)
         print(f"n_classes_test : {r['n_classes_test']}")
         print(f"n_classes_train : {r['n_classes_train']}")
         print(f"missing_in_test : {r['missing_in_test']}")
@@ -149,7 +152,7 @@ def evaluate(path, seed=0):
             else (d["X"], d["y"])
         for k, (tr, te) in enumerate(cv.split(*arg)):
             r = probe(d["X"][tr], d["y"][tr], d["groups"][tr],
-                      d["X"][te], d["y"][te], seed=0)
+                      d["X"][te], d["y"][te], d["groups"][te], seed)
             print(f"n_classes_test : {r['n_classes_test']}")
             print(f"n_classes_train : {r['n_classes_train']}")
             print(f"missing_in_test : {r['missing_in_test']}")
