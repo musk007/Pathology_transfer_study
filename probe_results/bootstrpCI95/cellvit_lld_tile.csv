@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+cellvit,lld_tile,-1,0.7038208770905758,0.6786381850922095,0.5620047929919872,0.9261806683394268,0.1067015661602181,0.3877855033885885,0.9126131898663746,patient,13,0.666,10000.0,1677,1677,692,5,5,

@@ -1,0 +1,4 @@
+model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+medgemma,pannuke,1,0.7479675905732754,0.6752662993382035,0.01,126526,53000,63218,5,5,
+medgemma,pannuke,2,0.7487235109240131,0.6650463820747412,0.01,129872,53000,59872,5,5,
+medgemma,pannuke,3,0.7287968360331837,0.6631328415347514,0.01,123090,53000,66654,5,5,

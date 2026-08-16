@@ -38,11 +38,11 @@ data:
     - key: databiox
     - key: kather5k
     - key: patchcamelyon
-    - key: tcga_tils
+    - key: tcga-til
 
 output:
   directory: /l/users/roba.majzoub/scale/handCrafted
 
 extraction:
   batch_size: 64
-  num_workers: 8        # CPU-bound: raise to match available cores
+  num_workers: 4        # CPU-bound: raise to match available cores

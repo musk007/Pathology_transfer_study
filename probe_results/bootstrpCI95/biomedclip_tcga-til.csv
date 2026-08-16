@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+biomedclip,tcga-til,-1,0.8694538417938353,0.8242686320892476,0.8373700138046105,0.8961990777506292,0.015390233019368283,0.7746329968880163,0.8637330837597054,patient,429,0.0,10000.0,247822,53000,56275,2,2,

@@ -93,7 +93,9 @@ from skimage.filters import threshold_otsu, sobel
 from skimage.measure import label, regionprops
  
 from data.data_library import PathologyDataset
- 
+import torch.multiprocessing
+torch.multiprocessing.set_sharing_strategy("file_system")
+
 SIZE = 64          # every image is described at this resolution
 N_HSV = 16         # bins per HSV channel
 LBP_P, LBP_R = 8, 1

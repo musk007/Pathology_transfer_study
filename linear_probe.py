@@ -11,7 +11,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.metrics import balanced_accuracy_score, f1_score
 from tqdm import tqdm
 import re
-from bootstrap_ci import bootstrap_ci
+from bootstrap import bootstrap_ci
 
 
 # use it to determine the best regularizatioon strength per encoder 
@@ -60,7 +60,7 @@ def inner_cv(groups, n_splits=4, seed=0):
 
 
 
-def probe(X_tr, y_tr, g_tr, X_te, y_te, seed=0, max_search_n=53000):
+def probe(X_tr, y_tr, g_tr, X_te, y_te, g_te=None, seed=0, max_search_n=53000):
     pipe = make_pipeline(
         StandardScaler(),
         LogisticRegression(max_iter=20000, tol=1e-3, class_weight="balanced"),
