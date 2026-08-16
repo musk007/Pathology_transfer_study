@@ -58,8 +58,27 @@ python run_feature_extraction.py --config configs/feature_extaction_config.yaml
 python linear_probe.py --features_dir /features/ --out_dir ./probe_results
 ```
 
-#### Baseline training
+#### Baseline Training
 We train ResNet18 baselines for each dataset for the task of classification. You can retrain the baselines using
 ```
 python baseline_trainer.py --config configs/baseline_config.yaml --datasets kather5k
+```
+
+#### Feature Extraction
+We extract 110 features from 64x64 images to create a baseline that measures whether low-level color, texture, edge and coarse shape cues are sufficient
+
+```
+python extract_handcrafted.py --config configs/handcrafted_config.yaml --out_dir /tmp/handCrafted_features
+```
+
+#### Bootstrapping
+```
+
+```
+
+#### Stain Paired Test
+
+```
+    python stain_paired_test.py --features_dir /l/users/roba.majzoub/scale/features
+
 ```
