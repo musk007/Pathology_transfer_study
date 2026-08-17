@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+phikon,lld_tile,-1,0.7038138774793044,0.6815115777896678,0.5570403779974373,0.9203693973634651,0.10653935198893043,0.4910802803506356,0.9095273338147319,patient,13,0.666,0.1,1677,1677,692,5,5,

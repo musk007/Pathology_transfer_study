@@ -1,0 +1,54 @@
+# LoRA adaptation of a frozen encoder.
+#
+#   python train_lora.py --config configs/lora_config.yaml
+#
+# Swap `model.name` for any key in MODEL_REGISTRY. Only the LoRA matrices and
+# the classifier head train; the backbone stays frozen, so the result is
+# directly comparable to that encoder's frozen-probe score.
+
+model:
+  name: uni                    # any MODEL_REGISTRY key
+  # kwargs:                    # for encoders needing a checkpoint
+  #   checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/DinoBloom-L.pth
+
+lora:
+  r: 8                         # rank; 4-16 is the usual range
+  alpha: 16                    # scaling, conventionally 2*r
+  dropout: 0.05
+
+  # Substrings matched against nn.Linear module names. 'qkv' and 'proj' cover
+  # timm ViTs; HF models use 'query'/'value'. Attention-only is the standard
+  # choice -- adding 'mlp' roughly doubles trainable parameters for little gain.
+  target_modules: ["qkv", "proj"]
+  # target_modules: ["query", "value"]     # HF-style (phikon, siglip2, medgemma)
+
+  # Restrict to the final N transformer blocks. Early blocks encode generic
+  # edge and colour structure that already transfers; the domain mismatch sits
+  # in the later, more semantic layers. Remove to adapt every block.
+  last_n_blocks: 6
+
+train:
+  epochs: 10
+  batch_size: 32               # lower for 1024px encoders (cellvit)
+  lr: 0.0005                   # LoRA tolerates ~10x the usual fine-tuning lr
+  weight_decay: 0.01
+  num_workers: 8
+
+data:
+  data_root: /l/users/roba.majzoub/scale
+
+  # Start with the datasets where the frozen probe showed the largest deficit;
+  # those are where adaptation has room to demonstrate anything.
+  datasets:
+    - key: nucls
+      folds: [0]               # add folds once one has run end to end
+    - key: pannuke
+      folds: [1]               # pannuke folds are 1,2,3
+    # - key: matek
+    #   folds: [0]
+    # - key: helmholtz
+    #   level: cell
+    #   folds: [0]
+
+output:
+  file: lora_results.csv

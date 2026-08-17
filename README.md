@@ -68,9 +68,12 @@ python baseline_trainer.py --config configs/baseline_config.yaml --datasets kath
 We extract 110 features from 64x64 images to create a baseline that measures whether low-level color, texture, edge and coarse shape cues are sufficient
 
 ```
-python extract_handcrafted.py --config configs/handcrafted_config.yaml --out_dir /tmp/handCrafted_features
+python handCraft_features.py --config configs/handcrafted_config.yaml --out_dir /tmp/handCrafted_features
 ```
-
+Then to aggregate the extracted features for the patient-leve:
+```
+python aggregate_handcraft.py
+```
 #### Bootstrapping
 ```
 
@@ -80,5 +83,22 @@ python extract_handcrafted.py --config configs/handcrafted_config.yaml --out_dir
 
 ```
     python stain_paired_test.py --features_dir /l/users/roba.majzoub/scale/features
+
+```
+
+#### Headroom analysis
+
+```
+    python analysis.py \
+  --results probe_results/all_results.csv \
+  --handcrafted probe_results/all_results_Handcrafted.csv \
+  --out_dir results_analysis
+
+```
+
+#### Train a LoRA adaptor
+
+```
+    python train_lora.py --config configs/lora_config.yaml
 
 ```

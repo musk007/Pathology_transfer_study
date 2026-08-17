@@ -12,7 +12,7 @@ datasets:
   # - lld
   # - helmholtz
   # - matek
-  - breakhis
+  # - breakhis
   # - databiox
   # - kather5k
   # - nucls
@@ -20,7 +20,7 @@ datasets:
   # - pannuke
   # - pannuke_crops
   # - tcga-til
-  # - fnac
+  - fnac
 
 # optional per-dataset keyword arguments passed to the processing function
 options:

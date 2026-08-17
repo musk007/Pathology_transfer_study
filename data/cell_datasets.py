@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 from tqdm import tqdm
-from sklearn.model_selection import StratifiedKFold
+from sklearn.model_selection import StratifiedKFold, StratifiedGroupKFold
  
 from data.labelMaps import (
     WBCATT_ATTRS, WBCATT_LABEL_MAPS, WBCATT_CLASS_MAP,
@@ -383,7 +383,7 @@ def process_fnac(data_root, dataset_name, dataset_df, label_type,
     root = os.path.join(data_root, "fnac")
     binary_map = binary_map or FNAC_BINARY
 
-    meta = pd.read_csv(os.path.join(root, "metadata", "master_metacsv"))
+    meta = pd.read_csv(os.path.join(root, "metadata", "master_metadata.csv"))
     meta = meta[meta["stain_type"].isin(stains)]
     by_slide = meta.set_index("slide_number").to_dict("index")
 
@@ -469,7 +469,53 @@ def process_fnac(data_root, dataset_name, dataset_df, label_type,
     print("\npaired PAP per fold:\n", pd.crosstab(pap["fold"], pap["class"]))
     assert (pd.crosstab(mgg["fold"], mgg["class"]).values ==
             pd.crosstab(pap["fold"], pap["class"]).values).all(), "stain counts differ"
-    return {"": out, "paired_mgg": mgg, "paired_pap": pap}
+
+    # ---- patient-level table for Level 3
+    pm = pd.read_csv(os.path.join(root, "metadata", "patient_metadata.csv"))
+    pm = pm[pm["total_patch_count"] > 0]            # 10 patients have no crops
+
+    bags = df.groupby("patient")["image"].apply(list)
+    prow = []
+    for r in pm.itertuples(index=False):
+        imgs = bags.get(r.patient_id)
+        if not imgs:
+            continue
+        prow.append({
+            "dataset": dataset_name,
+            "patient": r.patient_id,
+            "class": "cancerous" if r.diagnosis_group == "Cancerous" else "non_cancerous",
+            "class_id": 1 if r.diagnosis_group == "Cancerous" else 0,
+            "label_type": label_type,
+            "split": "",
+            "patient_wise": 1,
+            "site": r.study_site,
+            "yokohama": r.yokohama_category,
+            "n_patches": len(imgs),
+            "stains": ("both" if r.mgg_wsi_count > 0 and r.pap_wsi_count > 0
+                       else "mgg" if r.mgg_wsi_count > 0 else "pap"),
+            "caption": f"a breast FNA cytology case, "
+                       f"{'malignant' if r.diagnosis_group == 'Cancerous' else 'benign'}",
+            "cell_images": json.dumps(imgs),
+            "image": imgs[0],               # placeholder; bags use cell_images
+        })
+
+    pdf = pd.DataFrame(prow)
+
+    # folds grouped by STUDY SITE, not patient: scanner and staining protocol
+    # vary by site, so patient-grouped folds still let a model learn site
+    # appearance rather than pathology
+    sgkf_p = StratifiedGroupKFold(n_splits=n_folds, shuffle=True, random_state=seed)
+    pdf["fold"] = -1
+    for fold, (_, te) in enumerate(sgkf_p.split(pdf, pdf["class"], pdf["site"])):
+        pdf.iloc[te, pdf.columns.get_loc("fold")] = fold
+
+    print(f"\npatient level: {len(pdf)} patients, {pdf['site'].nunique()} sites")
+    print(pd.crosstab(pdf["fold"], pdf["class"]))
+    print("\nstain composition vs label:")
+    print(pd.crosstab(pdf["stains"], pdf["class"], normalize="index").round(3))
+
+    return {"": df, "paired_mgg": mgg, "paired_pap": pap, "patient": pdf}
+    
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
 

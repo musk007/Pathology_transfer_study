@@ -2,6 +2,7 @@ import os
 import json
 import torch
 import torch.nn.functional as F
+import numpy as np
  
 from tqdm import tqdm
 from torch.nn.utils.rnn import pad_sequence
@@ -329,22 +330,49 @@ def _save(output_file, payload, dataset):
 
 # ------------------------  Build Patient-level Features from Already Extracted Cell/Tile Features
 def aggregate_by_patient(feature_file, patient_csv, output_file,
-                         source_col="cell_images", pool="mean"):
-    """Cheaper than level='patient': reuses the instance features, no re-decoding."""
+                         source_col="cell_images", pool="mean",
+                         group_col=None, min_bag=1):
+    """
+    Pool instance features into one vector per patient. Cheaper than
+    level='patient': reuses the extracted features, no image decoding, and it
+    works for VLM payloads too (extract_vlm_features refuses bags).
+
+    This code takes into consideration 3 datasets with patient-level information including:
+        - Large Leukemia Dataset (LLD)
+        - Helmholtz (AML-MLL)
+        - FNAC-Breast 
+
+    group_col : column holding the unit that must not split across folds. At
+                patient level each row IS a patient, so grouping on patient is
+                a no-op; for a multi-center cohort like FNAC the meaningful
+                unit is the study site, since scanner and staining protocol
+                vary by site and a model can learn site appearance instead of
+                pathology. Pass group_col="site" there.
+    min_bag   : drop patients with fewer than this many matched instances.
+    """
     import pandas as pd
- 
+
     data = torch.load(feature_file)
     features = data.get("features", data.get("image_features"))
     index_of = {p: i for i, p in enumerate(data["image_paths"])}
- 
+
     df = pd.read_csv(patient_csv)
     rows, labels, patients, sizes = [], [], [], []
-    folds, splits = [], []
- 
+    folds, splits, groups = [], [], []
+    n_empty, n_small, n_unmatched = 0, 0, 0
+
     for _, r in df.iterrows():
-        idx = [index_of[p] for p in json.loads(r[source_col]) if p in index_of]
+        want = json.loads(r[source_col])
+        idx = [index_of[p] for p in want if p in index_of]
+        n_unmatched += len(want) - len(idx)
+
         if not idx:
+            n_empty += 1
             continue
+        if len(idx) < min_bag:
+            n_small += 1
+            continue
+
         bag = features[idx]
         rows.append(bag.mean(0) if pool == "mean" else bag.max(0).values)
         labels.append(str(r["class"]))
@@ -352,11 +380,19 @@ def aggregate_by_patient(feature_file, patient_csv, output_file,
         sizes.append(len(idx))
         folds.append(int(r["fold"]) if "fold" in r and pd.notna(r["fold"]) else -1)
         splits.append(str(r.get("split", "")))
- 
+        groups.append(str(r[group_col]) if group_col and group_col in r else "")
+
+    if not rows:
+        raise ValueError(
+            f"no patient matched any feature in {os.path.basename(feature_file)}. "
+            f"The paths in '{source_col}' must match image_paths exactly "
+            f"(both absolute). Example wanted: {want[0] if want else 'n/a'}")
+
     payload = {
         "features": torch.stack(rows),
         "labels": labels,
         "patients": patients,
+        "groups": groups,                 # site, when group_col was given
         "bag_sizes": sizes,
         "folds": folds,
         "splits": splits,
@@ -364,11 +400,22 @@ def aggregate_by_patient(feature_file, patient_csv, output_file,
         "level": "patient",
         "dataset_key": data.get("dataset_key"),
         "class_to_idx": {c: i for i, c in enumerate(sorted(set(labels)))},
+        # provenance: without these the file does not say which instances it
+        # came from, and cell- vs tile-derived bags are indistinguishable
+        "source_col": source_col,
+        "source_file": os.path.basename(feature_file),
+        "group_col": group_col or "",
     }
- 
+
     os.makedirs(os.path.dirname(output_file) or ".", exist_ok=True)
     torch.save(payload, output_file)
     print(f"{len(rows)} patients -> {output_file}")
+    print(f"  bag size: median {int(np.median(sizes))}, "
+          f"min {min(sizes)}, max {max(sizes)}")
+    if n_empty or n_small or n_unmatched:
+        print(f"  dropped: {n_empty} with no matched instances, "
+              f"{n_small} below min_bag={min_bag}; "
+              f"{n_unmatched} instance paths unmatched")
     return payload
 # ------------------------------------------------------------------------
 # ------------------------------------------------------------------------

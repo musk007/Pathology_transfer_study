@@ -120,6 +120,20 @@ NUCLS_RAW_CLASSES = {
 # separating stain-driven from structure-driven transfer failures.
 WBCATT_COLOUR_DEPENDENT = ["cytoplasm_colour", "granule_colour"]
 
+# BreakHis 8-way subtype. Folder names under breakhist/<benign|malignant>/SOB/.
+# Ordered benign 0-3 then malignant 4-7, so class_id < 4 recovers the binary label.
+BREAKHIS_TYPE_MAP = {
+    "adenosis":            0,
+    "fibroadenoma":        1,
+    "phyllodes_tumor":     2,
+    "tubular_adenoma":     3,
+    "ductal_carcinoma":    4,
+    "lobular_carcinoma":   5,
+    "mucinous_carcinoma":  6,
+    "papillary_carcinoma": 7,
+}
+
+
 # ----------------------------------------------------------------- LLD
 # Already integer-coded in the source json; listed here for completeness.
 
