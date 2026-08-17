@@ -102,3 +102,43 @@ python aggregate_handcraft.py
     python train_lora.py --config configs/lora_config.yaml
 
 ```
+
+#### Level 2 label analysis
+1. Two tests are performed:
+Test 1 : Can the cell-type label alone predict the attribute? If so, probing it just re-asks Level 1, so the attribute is dropped.
+
+Test 2 : Can a 110-d colour/texture descriptor alone predict the attribute? Whatever it achieves becomes the baseline we subtract, so we report only what the encoder adds.
+```
+python label_analysis.py \
+  --csv /l/users/roba.majzoub/scale/preprocessed/wbc_attr.csv \
+  --features /l/users/roba.majzoub/scale/features \
+  --dataset wbc_attr \
+  --attrs cell_size cell_shape nucleus_shape nuclear_cytoplasmic_ratio \
+          chromatin_density cytoplasm_vacuole cytoplasm_texture cytoplasm_colour \
+          granule_type granule_colour granularity
+
+
+    python label_analysis.py \
+  --csv /l/users/roba.majzoub/scale/preprocessed/lld_cell.csv \
+  --features /l/users/roba.majzoub/scale/features \
+  --dataset lld_cell \
+  --attrs cell_size nuclear_chromatio nuclear_shape nucleolus cytoplasm \
+          cytoplasmic_basophilia cytoplasmic_vacuoles
+```
+2. Probe on the filtered attributes
+
+```
+python probe_attributes.py \
+  --csv /l/users/roba.majzoub/scale/preprocessed/wbc_attr.csv \
+  --features /l/users/roba.majzoub/scale/features \
+  --audit attribute_audit_wbc_attr_handcrafted.csv \
+  --dataset wbc_attr
+
+python probe_attributes.py \
+  --csv /l/users/roba.majzoub/scale/preprocessed/lld_cell.csv \
+  --features /l/users/roba.majzoub/scale/features \
+  --audit attribute_audit_lld_cell_handcrafted.csv \
+  --dataset lld_cell
+```
+
+3. 
