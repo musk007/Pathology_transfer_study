@@ -12,6 +12,7 @@ from PIL import Image
 # import CONCH.conch.open_clip_custom as conch_buildup
 import encoders.CONCH.conch.open_clip_custom as conch_buildup
 import torch.nn as nn
+import functools
 
 from models.segmentation.cell_segmentation.cellvit import CellViTSAM, CellViT256
 from utils.tools import unflatten_dict
@@ -357,6 +358,50 @@ def build_siglip():
     return model, transform
 
 
+#######   UniCAS
+def build_unicas(checkpoint_path):
+    # from huggingface_hub import hf_hub_download
+    # path = hf_hub_download(repo_id="jianght/UniCAS", filename="UniCAS.pth")
+    # print(path)
+    # import sys
+    # sys.exit()
+    params = {
+        'patch_size': 16, 
+        'embed_dim': 1024, 
+        'depth': 24, 
+        'num_heads': 16, 
+        'init_values': 1e-05, 
+        'mlp_ratio': 2.671875 * 2, 
+        'mlp_layer': functools.partial(
+            timm.layers.mlp.GluMlp, gate_last=False
+        ), 
+        'act_layer': torch.nn.modules.activation.SiLU, 
+        'no_embed_class': False, 
+        'img_size': 224, 
+        'num_classes': 0, 
+        'in_chans': 3
+    }
+    model = timm.models.VisionTransformer(**params)
+
+    state_dict = torch.load(checkpoint_path, map_location="cpu")
+    missing, unexpected = model.load_state_dict(state_dict, strict=False)
+    print("Missing keys:", missing)
+    print("Unexpected keys:", unexpected)
+    assert len(missing) == 0, f"UniCAS weights did not load: {len(missing)} missing keys"
+
+    transform = transforms.Compose([
+        transforms.Resize((224, 224), interpolation=transforms.InterpolationMode.BICUBIC),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
+    ])
+
+    print("*"*12)
+    print("UniCAS successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
+    print("*"*12)
+    return model, transform
+
+
 
 
 MODEL_REGISTRY = {
@@ -374,6 +419,7 @@ MODEL_REGISTRY = {
     "medgemma": build_medgemma,
     "dinov2": build_dinov2,
     "siglip2": build_siglip,
+    "unicas": build_unicas,
 }
 
 def model_constructor(model_name, **kwargs):
@@ -445,6 +491,11 @@ def model_constructor(model_name, **kwargs):
 # print("****"*10)
 # print("\n")
 # _, transform = model_constructor(model_name='siglip2')   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")
+
+# _, transform = model_constructor(model_name='unicas')   # successful
 # print(transform)
 # print("****"*10)
 # print("\n")

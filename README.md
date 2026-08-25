@@ -97,11 +97,18 @@ python aggregate_handcraft.py
 ```
 
 #### Train a LoRA adaptor
-
+1. Train the model
 ```
     python train_lora.py --config configs/lora_config.yaml
 
 ```
+
+2. get test results
+```
+python trainer.py --config configs/lora_train.yaml   --eval_checkpoint /l/users/roba.majzoub/scale/lora_checkpoints/uni_pannuke_fold2.pt
+```
+
+
 
 #### Level 2 label analysis
 1. Two tests are performed:
@@ -141,4 +148,7 @@ python probe_attributes.py \
   --dataset lld_cell
 ```
 
-3. 
+#### Nucleus crops analysis
+```
+python nuc_crop_analysis.py --features_dir /l/users/roba.majzoub/scale/features
+```

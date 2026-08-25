@@ -40,10 +40,10 @@ data:
   # Start with the datasets where the frozen probe showed the largest deficit;
   # those are where adaptation has room to demonstrate anything.
   datasets:
-    - key: nucls
-      folds: [0]               # add folds once one has run end to end
+    # - key: nucls
+    #   folds: [0]               # add folds once one has run end to end
     - key: pannuke
-      folds: [1]               # pannuke folds are 1,2,3
+      folds: [3]               # pannuke folds are 1,2,3
     # - key: matek
     #   folds: [0]
     # - key: helmholtz
@@ -51,4 +51,5 @@ data:
     #   folds: [0]
 
 output:
-  file: lora_results.csv
+  file: /home/roba.majzoub/research/scale/lora_results/lora_results_PanNukefold1.csv
+  checkpoint_dir: /l/users/roba.majzoub/scale/lora_checkpoints

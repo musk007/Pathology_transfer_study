@@ -1,49 +1,54 @@
 models:
-  - name: uni
-    type: image
+  # - name: uni
+  #   type: image
 
-  - name: virchow
-    type: image
+  # - name: virchow
+  #   type: image
 
-  - name: gigapath
-    type: image
+  # - name: gigapath
+  #   type: image
 
-  - name: conch
-    type: vlm
-
-  # - name: keep
+  # - name: conch
   #   type: vlm
 
-  - name: phikon
-    type: image
-
-  - name: dinobloom
-    type: image
-    checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/DinoBloom-L.pth
-
-
-  - name: redDino
-    type: image
-
-  - name: biomedclip
+  - name: keep
     type: vlm
 
-  - name: optimus
-    type: image
+  # - name: phikon
+  #   type: image
 
-  - name: cellvit
-    type: image
-    # checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/CellViT-SAM-H-x40.pth # this for cellViT-H
-    checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/CellViT-256-x40.pth # this for cellViT-256
+  # - name: dinobloom
+  #   type: image
+  #   checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/DinoBloom-L.pth
+
+
+  # - name: redDino
+  #   type: image
+
+  # - name: biomedclip
+  #   type: vlm
+
+  # - name: optimus
+  #   type: image
+
+  # - name: cellvit
+  #   type: image
+  #   # checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/CellViT-SAM-H-x40.pth # this for cellViT-H
+  #   checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/CellViT-256-x40.pth # this for cellViT-256
 
   # - name: medgemma
   #   type: image
 
-  - name: dinov2
-    type: image
+  # - name: dinov2
+  #   type: image
 
   # - name: siglip2
   #   type: image
+
+
+  # - name: unicas
+  #   type: image
+  #   checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/UniCAS/UniCAS.pth
 
 
 data:
@@ -58,14 +63,14 @@ data:
     
     # - key: matek
     
-    # - key: helmholtz
-    #   level: cell
-    
-    # - key: lld
-    #   level: cell
+    - key: helmholtz
+      level: cell
     
     - key: lld
-      level: tile
+      level: cell
+    
+    # - key: lld
+    #   level: tile
 
     # - key: breakhis
     
@@ -77,7 +82,7 @@ data:
 
     # - key: nucls
 
-    # - key: fnac
+    - key: fnac
 
     # - key: fnac
     #   level: paired_pap

@@ -155,23 +155,36 @@ if __name__ == "__main__":
     if res.empty:
         raise SystemExit("no results")
 
-    # headroom over the floor, per pre-registration 6.2
-    res = res.merge(keep[["attribute", "class_baseline_ba", "majority_share",
-                          "low_power", "handcrafted_ba"]],
-                    on="attribute", how="left")
-    res["headroom"] = res["balanced_acc"] - res["handcrafted_ba"]
+    # headroom over the floor, per pre-registration 6.2. The floor comes from
+    # Test 2 of the audit; without it we can still report raw accuracy rather
+    # than losing the whole run.
+    cols = ["attribute", "class_baseline_ba", "majority_share", "low_power"]
+    has_floor = "handcrafted_ba" in keep.columns
+    if has_floor:
+        cols.append("handcrafted_ba")
+    res = res.merge(keep[cols], on="attribute", how="left")
+
+    if has_floor:
+        res["headroom"] = res["balanced_acc"] - res["handcrafted_ba"]
+        value_col, title = "headroom", "HEADROOM OVER THE HANDCRAFTED FLOOR"
+    else:
+        res["headroom"] = np.nan
+        value_col, title = "balanced_acc", "RAW BALANCED ACCURACY"
+        print("\nWARNING: the audit file has no handcrafted_ba column, so "
+              "headroom cannot be computed. Re-run label_analysis.py with "
+              "--features to add it; reporting raw accuracy meanwhile.")
 
     out = args.out or f"level2_{args.dataset}.csv"
     res.to_csv(out, index=False)
 
     pd.set_option("display.width", 200)
     print("\n" + "=" * 78)
-    print("HEADROOM OVER THE HANDCRAFTED FLOOR  (model x attribute)")
+    print(f"{title}  (model x attribute)")
     print("=" * 78)
-    print((res.pivot_table(index="model", columns="attribute", values="headroom")
-           .round(3).to_string()))
+    print(res.pivot_table(index="model", columns="attribute",
+                          values=value_col).round(3).to_string())
 
-    print("\nmean headroom per model (excluding low-power attributes):")
-    print((res[~res.low_power].groupby("model")["headroom"].mean()
-           .sort_values(ascending=False).round(3).to_string()))
+    print(f"\nmean {value_col} per model (excluding low-power attributes):")
+    print(res[~res.low_power].groupby("model")[value_col].mean()
+          .sort_values(ascending=False).round(3).to_string())
     print(f"\n-> {out}")

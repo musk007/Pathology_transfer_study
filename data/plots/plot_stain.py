@@ -36,8 +36,8 @@ def plot(csv, out_dir):
     ax1.plot([0.4, 1.02], [0.4, 1.02], "k--", lw=0.8, alpha=0.5)
     ax1.axhline(0.5, color="grey", lw=0.6, ls=":")
     ax1.axvline(0.5, color="grey", lw=0.6, ls=":")
-    ax1.set_xlabel("content accuracy (benign vs malignant)")
-    ax1.set_ylabel("stain accuracy (MGG vs PAP)")
+    ax1.set_xlabel("Content Accuracy (benign vs malignant)")
+    ax1.set_ylabel("Stain Accuracy (MGG vs PAP)")
     ax1.set_title("Is the stain easier to read than the diagnosis?", fontsize=10)
     ax1.grid(alpha=0.3)
 

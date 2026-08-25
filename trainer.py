@@ -17,7 +17,6 @@ same CSV, the same folds and the same metric as linear_probe.py.
 
 import os
 import copy
-import json
 import argparse
 
 import numpy as np
@@ -26,6 +25,7 @@ import torch
 import torch.nn as nn
 import yaml
 from sklearn.metrics import balanced_accuracy_score, f1_score
+from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 
@@ -88,6 +88,93 @@ def inject_lora(model, targets, r, alpha, dropout, last_n_blocks=None):
     return len(hits)
 
 
+def load_lora(checkpoint_path, device="cuda"):
+    """
+    Rebuild a trained LoRA encoder from a checkpoint.
+
+    Returns (backbone, transform, head, meta). The backbone carries the trained
+    adapters and is ready for feature extraction; `head` is the trained
+    classifier, which extraction does not need.
+
+    The backbone is reconstructed from the public weights and re-injected using
+    the lora_cfg stored at training time -- that config is what makes the
+    architecture match, so the saved A/B tensors land in the right places.
+    """
+    ck = torch.load(checkpoint_path, map_location="cpu")
+
+    backbone, transform = model_constructor(
+        model_name=ck["backbone"], **ck.get("model_kwargs", {}))
+    inject_lora(backbone,
+                ck["lora_cfg"]["target_modules"],
+                ck["lora_cfg"]["r"],
+                ck["lora_cfg"]["alpha"],
+                ck["lora_cfg"].get("dropout", 0.0),
+                ck["lora_cfg"].get("last_n_blocks"))
+
+    # state was saved from LoRAClassifier, so keys carry a 'backbone.' prefix
+    lora_only = {k[len("backbone."):]: v for k, v in ck["lora_state"].items()
+                 if k.startswith("backbone.")}
+    missing, unexpected = backbone.load_state_dict(lora_only, strict=False)
+
+    print(f"loaded {len(lora_only) - len(unexpected)}/{len(lora_only)} LoRA "
+          f"tensors from {os.path.basename(checkpoint_path)}")
+    if unexpected:
+        # silently loading zero adapters would return frozen features while
+        # appearing to succeed, so this is fatal rather than a warning
+        raise ValueError(f"{len(unexpected)} tensors did not match the model; "
+                         f"lora_cfg probably differs from training. "
+                         f"First: {unexpected[:3]}")
+
+    hw = ck["lora_state"]["head.weight"]
+    head = nn.Linear(hw.shape[1], hw.shape[0])
+    head.load_state_dict({k[len("head."):]: v for k, v in ck["lora_state"].items()
+                          if k.startswith("head.")})
+
+    return backbone.to(device).eval(), transform, head.to(device).eval(), ck
+
+
+
+
+@torch.no_grad()
+def eval_checkpoint(ckpt_path, data_root, device="cuda", batch_size=32,
+                    num_workers=8):
+    """
+    Reload a trained adapter and re-score it on its own test fold.
+
+    The checkpoint stores the dataset, level, fold and class_to_idx, so the
+    exact partition is reconstructed rather than guessed. The reported score
+    should match the stored one; a mismatch means the adapters did not reload.
+    """
+    backbone, transform, head, meta = load_lora(ckpt_path, device)
+
+    model = LoRAClassifier(backbone, meta["backbone"],
+                           len(meta["class_to_idx"]), head.in_features).to(device)
+    model.head = head
+    model.eval()
+
+    full = PathologyDataset(dataset_key=meta["dataset"], data_root=data_root,
+                            level=meta.get("level", ""), transform=transform,
+                            class_to_idx=meta["class_to_idx"])
+    df = full.data_info
+    te_m = test_mask(df, meta["fold"], meta.get("train_cfg", {}).get("cv_seed", 0))
+
+    te_ds = copy.copy(full)
+    te_ds.data_info = df[te_m].reset_index(drop=True)
+    loader = DataLoader(te_ds, batch_size=batch_size, shuffle=False,
+                        num_workers=num_workers, pin_memory=True)
+
+    ba, f1 = evaluate(model, loader, device)
+    stored = meta.get("balanced_acc", float("nan"))
+    print(f"\n{os.path.basename(ckpt_path)}")
+    print(f"  {meta['dataset']} fold {meta['fold']}, {len(te_ds)} test images")
+    print(f"  balanced_acc {ba:.4f}  macro_f1 {f1:.4f}")
+    print(f"  stored at training time: {stored:.4f}  "
+          f"(delta {abs(ba - stored):.4f})")
+    if abs(ba - stored) > 0.01:
+        print("  WARNING: does not match the stored score; check that the "
+              "adapters loaded and the fold reconstructed identically")
+    return {"balanced_acc": ba, "macro_f1": f1, "stored": stored, **meta}
+
 # --------------------------------------------------------------------- model
 class LoRAClassifier(nn.Module):
     def __init__(self, backbone, model_name, n_classes, feat_dim):
@@ -109,9 +196,51 @@ def feature_dim(backbone, model_name, transform, device):
     return get_image_features(backbone, x, model_name).shape[-1]
 
 
+# --------------------------------------------------------------------- splits
+def test_mask(df, fold, seed=0):
+    """
+    Test mask for one fold. Mirrors linear_probe.py so the LoRA and frozen
+    numbers are scored on the same partition.
+    """
+    fcol = (pd.to_numeric(df["fold"], errors="coerce")
+            if "fold" in df.columns else pd.Series([-1] * len(df)))
+
+    if (fcol >= 0).any():                                    # breakhis, fnac, ...
+        return (fcol == fold).values
+
+    sp = df["split"].astype(str)
+    if sp.str.fullmatch(r"fold\d+").all():                   # pannuke
+        return (sp == f"fold{fold}").values
+
+    g = df["patient"].astype(str)                            # nucls: generate
+    grouped = g.nunique() > 5 and not g.isin(["", "nan"]).all()
+    cv = (StratifiedGroupKFold(5, shuffle=True, random_state=seed) if grouped
+          else StratifiedKFold(5, shuffle=True, random_state=seed))
+    args_ = (df, df["class"], g) if grouped else (df, df["class"])
+    m = np.zeros(len(df), dtype=bool)
+    m[list(cv.split(*args_))[fold][1]] = True
+    return m
+
+
+def carve_val(df, frac=0.1, seed=0):
+    """Inner val mask, keeping whole patients together where ids exist."""
+    rng = np.random.default_rng(seed)
+    g = df["patient"].astype(str)
+    if g.nunique() > 5 and not g.isin(["", "nan"]).all():
+        uniq = g.unique()
+        pick = set(rng.choice(uniq, max(1, int(round(frac * len(uniq)))),
+                              replace=False))
+        return g.isin(pick).values
+    m = np.zeros(len(df), dtype=bool)
+    m[rng.choice(len(df), max(1, int(frac * len(df))), replace=False)] = True
+    return m
+
+
 # --------------------------------------------------------------------- train
 @torch.no_grad()
 def evaluate(model, loader, device):
+    if len(loader.dataset) == 0:
+        return float("nan"), float("nan")
     model.eval()
     yt, yp = [], []
     for b in loader:
@@ -120,7 +249,12 @@ def evaluate(model, loader, device):
     return balanced_accuracy_score(yt, yp), f1_score(yt, yp, average="macro")
 
 
-def run_fold(cfg, key, level, fold, device):
+def _lora_state(model):
+    return {k: v.detach().cpu().clone() for k, v in model.state_dict().items()
+            if ".A" in k or ".B" in k or k.startswith("head.")}
+
+
+def run_fold(cfg, key, level, fold, device, ckpt_dir=None):
     backbone, transform = model_constructor(
         model_name=cfg["model"]["name"], **cfg["model"].get("kwargs", {}))
     for p in backbone.parameters():
@@ -130,59 +264,52 @@ def run_fold(cfg, key, level, fold, device):
                         cfg["lora"]["r"], cfg["lora"]["alpha"],
                         cfg["lora"].get("dropout", 0.0),
                         cfg["lora"].get("last_n_blocks"))
+    if n_inj == 0:
+        raise ValueError(
+            f"no nn.Linear matched {cfg['lora']['target_modules']}. timm ViTs "
+            f"use ['qkv','proj']; HF models use ['query','value'].")
     backbone = backbone.to(device)
 
     ds_kw = dict(dataset_key=key, data_root=cfg["data"]["data_root"], level=level)
     full = PathologyDataset(**ds_kw, transform=transform)
-    c2i = full.class_to_idx
+    df, c2i = full.data_info, full.class_to_idx
 
-    df = full.data_info
-    fcol = pd.to_numeric(df["fold"], errors="coerce") if "fold" in df.columns \
-        else pd.Series([-1] * len(df))
-
-    if (fcol >= 0).any():                        # breakhis, databiox, fnac, ...
-        te_m = (fcol == fold).values
-    elif df["split"].astype(str).str.fullmatch(r"fold\d+").all():
-        te_m = (df["split"].astype(str) == f"fold{fold}").values   # pannuke
-    else:
-        # no folds in the csv (nucls): generate them exactly as linear_probe.py
-        # does, so LoRA and the frozen probe are scored on the same partition
-        from sklearn.model_selection import StratifiedGroupKFold, StratifiedKFold
-        g = df["patient"].astype(str)
-        grouped = g.nunique() > 5 and not g.isin(["", "nan"]).all()
-        cv = (StratifiedGroupKFold(5, shuffle=True, random_state=0) if grouped
-              else StratifiedKFold(5, shuffle=True, random_state=0))
-        sp = cv.split(df, df["class"], g) if grouped else cv.split(df, df["class"])
-        te_idx = list(sp)[fold][1]
-        te_m = np.zeros(len(df), dtype=bool)
-        te_m[te_idx] = True
-
+    te_m = test_mask(df, fold, cfg["train"].get("cv_seed", 0))
     if te_m.sum() == 0 or (~te_m).sum() == 0:
         raise ValueError(f"fold {fold} gives an empty split")
+
+    # inner val carved from train, used for checkpoint selection only
+    inner = carve_val(df[~te_m], cfg["train"].get("val_frac", 0.1), fold)
+    va_m = np.zeros(len(df), dtype=bool)
+    va_m[np.where(~te_m)[0][inner]] = True
+    tr_m = ~te_m & ~va_m
 
     def subset(mask):
         ds = copy.copy(full)
         ds.data_info = df[mask].reset_index(drop=True)
         return ds
 
-    tr_ds, te_ds = subset(~te_m), subset(te_m)
+    tr_ds, va_ds, te_ds = subset(tr_m), subset(va_m), subset(te_m)
 
     model = LoRAClassifier(backbone, cfg["model"]["name"], len(c2i),
                            feature_dim(backbone, cfg["model"]["name"],
                                        transform, device)).to(device)
 
     trainable = [p for p in model.parameters() if p.requires_grad]
+    n_train_p = sum(p.numel() for p in trainable)
     total = sum(p.numel() for p in model.parameters())
-    print(f"  {n_inj} LoRA layers | trainable {sum(p.numel() for p in trainable)/1e6:.2f}M "
-          f"of {total/1e6:.1f}M ({100*sum(p.numel() for p in trainable)/total:.2f}%)")
+    print(f"  {n_inj} LoRA layers | trainable {n_train_p/1e6:.2f}M of "
+          f"{total/1e6:.1f}M ({100*n_train_p/total:.2f}%) | "
+          f"train {len(tr_ds)} val {len(va_ds)} test {len(te_ds)}")
 
     loader = lambda d, s: DataLoader(d, batch_size=cfg["train"]["batch_size"],
                                      shuffle=s, num_workers=cfg["train"]["num_workers"],
                                      pin_memory=True)
-    tr, te = loader(tr_ds, True), loader(te_ds, False)
+    tr, va, te = loader(tr_ds, True), loader(va_ds, False), loader(te_ds, False)
 
     counts = tr_ds.data_info["class"].value_counts()
-    w = torch.tensor([len(tr_ds) / (len(counts) * counts.get(c, 1))
+    present = (counts > 0).sum()
+    w = torch.tensor([len(tr_ds) / (present * counts[c]) if counts.get(c, 0) else 0.0
                       for c in tr_ds.classes], dtype=torch.float32, device=device)
     crit = nn.CrossEntropyLoss(weight=w)
     opt = torch.optim.AdamW(trainable, lr=cfg["train"]["lr"],
@@ -191,6 +318,7 @@ def run_fold(cfg, key, level, fold, device):
         opt, max_lr=cfg["train"]["lr"], epochs=cfg["train"]["epochs"],
         steps_per_epoch=len(tr), pct_start=0.1)
 
+    best_val, best_state = -1.0, None
     for ep in range(cfg["train"]["epochs"]):
         model.train()
         run = 0.0
@@ -201,39 +329,85 @@ def run_fold(cfg, key, level, fold, device):
             opt.step()
             sched.step()
             run += loss.item()
-        ba, _ = evaluate(model, te, device)
-        print(f"  epoch {ep+1}: loss {run/len(tr):.4f}  test bal_acc {ba:.3f}")
+
+        val_ba, _ = evaluate(model, va, device)
+        # selection on val only; selecting on test would report a number the
+        # model could not have reached without seeing the test set
+        if np.isfinite(val_ba) and val_ba > best_val:
+            best_val, best_state = val_ba, _lora_state(model)
+        print(f"  epoch {ep+1}: loss {run/len(tr):.4f}  val bal_acc {val_ba:.3f}")
+
+    if best_state is not None:
+        model.load_state_dict(best_state, strict=False)
+    else:
+        print("  WARNING: no checkpoint selected (empty val?); using final weights")
 
     ba, f1 = evaluate(model, te, device)
-    return {"balanced_acc": ba, "macro_f1": f1,
-            "n_train": len(tr_ds), "n_test": len(te_ds),
-            "trainable_params": sum(p.numel() for p in trainable)}
+
+    if ckpt_dir:
+        os.makedirs(ckpt_dir, exist_ok=True)
+        # only the trainable tensors: the backbone is unchanged, so storing it
+        # would be gigabytes identical to the public checkpoint
+        state = best_state if best_state is not None else _lora_state(model)
+        path = os.path.join(
+            ckpt_dir,
+            f"{cfg['model']['name']}_{key}{'_' + level if level else ''}"
+            f"_fold{fold}.pt")
+        torch.save({
+            "lora_state": state,
+            "backbone": cfg["model"]["name"],
+            "model_kwargs": cfg["model"].get("kwargs", {}),
+            "lora_cfg": cfg["lora"],
+            "train_cfg": cfg["train"],
+            "dataset": key, "level": level, "fold": fold,
+            "class_to_idx": c2i,
+            "val_balanced_acc": best_val,
+            "balanced_acc": ba, "macro_f1": f1,
+        }, path)
+        print(f"    checkpoint -> {path} "
+              f"({sum(v.numel() for v in state.values())/1e6:.2f}M params)")
+
+    return {"balanced_acc": ba, "macro_f1": f1, "val_balanced_acc": best_val,
+            "n_train": len(tr_ds), "n_val": len(va_ds), "n_test": len(te_ds),
+            "n_lora_layers": n_inj, "trainable_params": n_train_p}
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--ckpt_dir", default=None,
+                    help="overrides output.checkpoint_dir in the config")
+    ap.add_argument("--eval_checkpoint", default=None,
+                    help="path to a saved .pt; evaluates and exits")
     args = ap.parse_args()
 
+    if args.eval_checkpoint:
+        cfg = yaml.safe_load(open(args.config))
+        eval_checkpoint(args.eval_checkpoint, cfg["data"]["data_root"],
+                        "cuda" if torch.cuda.is_available() else "cpu",
+                        cfg["train"]["batch_size"], cfg["train"]["num_workers"])
+        raise SystemExit
+
     cfg = yaml.safe_load(open(args.config))
+    assert torch.cuda.is_available(), "CUDA unavailable - refusing to train on CPU"
     device = torch.device("cuda")
-    assert torch.cuda.is_available(), "CUDA unavailable"
+    ckpt_dir = args.ckpt_dir or cfg.get("output", {}).get("checkpoint_dir")
 
     rows = []
     for entry in cfg["data"]["datasets"]:
         key, level = entry["key"], entry.get("level", "")
         name = f"{key}_{level}" if level else key
-        folds = entry.get("folds", [0])
-        for fold in folds:
+        for fold in entry.get("folds", [0]):
             print(f"\n=== {cfg['model']['name']} | {name} | fold {fold}")
             try:
-                r = run_fold(cfg, key, level, fold, device)
+                r = run_fold(cfg, key, level, fold, device, ckpt_dir)
             except Exception as e:
                 import traceback; traceback.print_exc()
-                print(f"  FAILED: {e}")
+                print(f"  FAILED: {type(e).__name__}: {e}")
                 continue
-            print(f"  TEST bal_acc {r['balanced_acc']:.3f}  macro_f1 {r['macro_f1']:.3f}")
+            print(f"  TEST bal_acc {r['balanced_acc']:.3f}  "
+                  f"macro_f1 {r['macro_f1']:.3f}")
             rows.append({"model": cfg["model"]["name"], "dataset": name,
                          "fold": fold, "method": "lora", **r})
 
@@ -241,3 +415,10 @@ if __name__ == "__main__":
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     pd.DataFrame(rows).to_csv(out, index=False)
     print(f"\n-> {out}")
+
+
+# Reloading a trained adapter for feature extraction:
+#
+#   from train_lora import load_lora
+#   backbone, transform, _, meta = load_lora(".../uni_nucls_fold0.pt")
+#   feats = get_image_features(backbone, batch, meta["backbone"])

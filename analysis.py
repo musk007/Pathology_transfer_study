@@ -1,7 +1,7 @@
 """
 Step 1 of the registered analysis: headroom, normalisation, dataset inclusion.
 
-    python analysis_headroom.py \
+    python analysis.py \
         --results probe_results/all_results.csv \
         --handcrafted probe_results/all_results_Handcrafted.csv \
         --out_dir analysis
@@ -42,12 +42,25 @@ HEADROOM_MIN = 0.10
 FLOOR_MODEL = "handcrafted"
 
 CATEGORY = {
-    "acevedo": "cells", "wbc_attr": "cells", "matek": "cells",
-    "helmholtz_cell": "cells", "lld_cell": "cells",
-    "fnac_paired_mgg": "cytology", "fnac_paired_pap": "cytology", "fnac": "cytology",
-    "pannuke": "nuclei", "nucls": "nuclei",
-    "breakhis": "tissue", "databiox": "tissue", "kather5k": "tissue",
-    "patchcamelyon": "tissue", "tcga-til": "tissue", "tcga_tils": "tissue",
+    "acevedo": "cells", 
+    "wbc_attr": "cells", 
+    "matek": "cells",
+    "helmholtz_cell": "cells", 
+    "lld_cell": "cells",
+
+    # "fnac_paired_mgg": "cytology", 
+    # "fnac_paired_pap": "cytology", 
+    "fnac": "cytology",
+    
+    "pannuke": "nuclei", 
+    "nucls": "nuclei",
+    
+    "breakhis": "tissue", 
+    "databiox": "tissue", 
+    "kather5k": "tissue",
+    "patchcamelyon": "tissue", 
+    "tcga-til": "tissue", 
+    "tcga_tils": "tissue",
 }
 
 FAMILY = {
@@ -62,6 +75,11 @@ FAMILY = {
 HARD_EXCLUDE = {
     "lld_patient": "13 test patients; nine encoders within 0.01 of each other",
     "lld_tile": "only one encoder extracted",
+}
+
+ANALYSIS_EXCLUDE = {
+    "fnac_paired_mgg",
+    "fnac_paired_pap",
 }
 
 
@@ -81,14 +99,54 @@ def mdd_for(g):
     """
     folds = sorted(g["fold"].unique())
     if len(folds) > 1:
-        p = g.pivot_table(index="fold", columns="model", values="balanced_acc")
-        if p.shape[1] < 2 or p.shape[0] < 2:
-            return np.nan, "insufficient"
-        resid = (p - p.mean(axis=1).to_numpy()[:, None]).stack().std(ddof=1)
-        return 2.77 * resid / np.sqrt(len(folds)), "fold_residual"
+        p = g.pivot_table(
+            index="fold", 
+            columns="model", 
+            values="balanced_acc"
+            )
 
+        # Keep only models/folds with complete measurements
+        p = p.dropna(axis=0, how="any").dropna(axis=1, how="any")
+
+        n_folds, n_models = p.shape
+
+        if n_folds < 2 or n_models < 2:
+            return np.nan, "insufficient"
+
+        # Two-way additive model:
+        # score = grand mean + fold effect + model effect + residual
+        grand_mean = p.values.mean()
+
+        fold_mean = p.mean(axis=1)
+        model_mean = p.mean(axis=0)
+
+        residual = (
+            p
+            - fold_mean.to_numpy()[:, None]
+            - model_mean.to_numpy()[None, :]
+            + grand_mean
+        )
+
+        # Residual SD with appropriate degrees of freedom
+        df_resid = (n_folds - 1) * (n_models - 1)
+
+        resid_sd = np.sqrt(
+            np.sum(residual.to_numpy() ** 2) / df_resid
+        )
+
+        # 1.96 * sqrt(2) ≈ 2.77
+        mdd = 1.96 * np.sqrt(2) * resid_sd / np.sqrt(n_folds)
+
+        return mdd, "model_fold_residual"
+
+    # Single test split
     if "ba_se" in g.columns and g["ba_se"].notna().any():
-        return 2.77 * g["ba_se"].mean(), "bootstrap_se"
+        mean_se = g["ba_se"].mean()
+
+        mdd = 1.96 * np.sqrt(2) * mean_se
+
+        return mdd, "bootstrap_se"
+
     return np.nan, "none"
 
 
@@ -127,6 +185,7 @@ def diagnostics(enc, floor):
             "verdict": verdict, "reason": why,
         })
     return pd.DataFrame(rows).sort_values(["category", "dataset"])
+
 
 
 def normalise(enc, floor):
@@ -175,49 +234,131 @@ def category_gaps(norm, keep, n_boot=2000, seed=0):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", required=True, help="encoder all_results.csv")
-    ap.add_argument("--handcrafted", default=None,
-                    help="floor results; omit if handcrafted rows are in --results")
+    ap.add_argument(
+        "--handcrafted",
+        default=None,
+        help="floor results; omit if handcrafted rows are in --results"
+    )
     ap.add_argument("--out_dir", default="analysis")
     args = ap.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
+
     df = pd.read_csv(args.results)
+
     if args.handcrafted:
         h = pd.read_csv(args.handcrafted)
         df = pd.concat([df, h], ignore_index=True)
 
-    floor = (df[df.model == FLOOR_MODEL]
-             .groupby("dataset")["balanced_acc"].mean())
-    enc = df[df.model != FLOOR_MODEL]
-    if floor.empty:
-        raise SystemExit(f"no '{FLOOR_MODEL}' rows found; the floor is required")
+    # --------------------------------------------------
+    # Exclude datasets used only for dedicated analyses
+    # --------------------------------------------------
+    df_analysis = df[
+        ~df.dataset.isin(ANALYSIS_EXCLUDE)
+    ].copy()
 
+    # --------------------------------------------------
+    # Handcrafted floor
+    # --------------------------------------------------
+    floor = (
+        df_analysis[df_analysis.model == FLOOR_MODEL]
+        .groupby("dataset")["balanced_acc"]
+        .mean()
+    )
+
+    if floor.empty:
+        raise SystemExit(
+            f"no '{FLOOR_MODEL}' rows found; the floor is required"
+        )
+
+    # Encoder results
+    enc = df_analysis[
+        df_analysis.model != FLOOR_MODEL
+    ].copy()
+
+    # --------------------------------------------------
+    # Main analyses
+    # --------------------------------------------------
     diag = diagnostics(enc, floor)
+
     norm = normalise(enc, floor)
-    keep = diag.loc[diag.verdict.str.startswith("included"), "dataset"]
+
+    keep = diag.loc[
+        diag.verdict.str.startswith("included"),
+        "dataset"
+    ]
+
     gaps = category_gaps(norm, set(keep))
 
+    # --------------------------------------------------
+    # Print results
+    # --------------------------------------------------
     pd.set_option("display.width", 220)
+
     print("=" * 100)
     print("DATASET DIAGNOSTICS  (pre-registration section 2)")
     print("=" * 100)
-    print(diag[["dataset", "category", "chance", "floor", "best", "headroom",
-                "range", "mdd", "verdict"]].round(3).to_string(index=False))
+
+    print(
+        diag[
+            [
+                "dataset",
+                "category",
+                "chance",
+                "floor",
+                "best",
+                "headroom",
+                "range",
+                "mdd",
+                "verdict",
+            ]
+        ]
+        .round(3)
+        .to_string(index=False)
+    )
 
     print(f"\nincluded: {len(keep)}/{len(diag)}")
-    for _, r in diag[~diag.verdict.str.startswith("included")].iterrows():
+
+    for _, r in diag[
+        ~diag.verdict.str.startswith("included")
+    ].iterrows():
         print(f"  EXCLUDED {r.dataset:18s} {r.reason}")
 
     print("\n" + "=" * 100)
     print("FM ADVANTAGE BY CATEGORY  (histo minus natural-image)")
     print("=" * 100)
-    print(gaps.round(3).to_string(index=False))
-    print("\ngap_raw is in balanced-accuracy points; gap_norm is the same gap as a")
-    print("fraction of the room above the handcrafted floor. Where the two tell")
-    print("different stories, the pre-registration requires reporting both.")
 
-    diag.to_csv(os.path.join(args.out_dir, "dataset_diagnostics.csv"), index=False)
-    norm.to_csv(os.path.join(args.out_dir, "normalised_scores.csv"), index=False)
-    gaps.to_csv(os.path.join(args.out_dir, "category_gaps.csv"), index=False)
-    print(f"\n-> {args.out_dir}/dataset_diagnostics.csv, normalised_scores.csv, "
-          f"category_gaps.csv")
+    print(gaps.round(3).to_string(index=False))
+
+    print(
+        "\ngap_raw is in balanced-accuracy points; gap_norm is the same gap as a"
+    )
+    print(
+        "fraction of the room above the handcrafted floor. Where the two tell"
+    )
+    print(
+        "different stories, the pre-registration requires reporting both."
+    )
+
+    # --------------------------------------------------
+    # Save
+    # --------------------------------------------------
+    diag.to_csv(
+        os.path.join(args.out_dir, "dataset_diagnostics.csv"),
+        index=False
+    )
+
+    norm.to_csv(
+        os.path.join(args.out_dir, "normalised_scores.csv"),
+        index=False
+    )
+
+    gaps.to_csv(
+        os.path.join(args.out_dir, "category_gaps.csv"),
+        index=False
+    )
+
+    print(
+        f"\n-> {args.out_dir}/dataset_diagnostics.csv, "
+        "normalised_scores.csv, category_gaps.csv"
+    )

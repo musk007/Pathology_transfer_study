@@ -35,7 +35,11 @@ def load(path, normalize=True):
         X = torch.nn.functional.normalize(X, dim=-1)
     X = X.numpy()
     paths = np.array([str(p) for p in d.get("image_paths", [""] * len(X))])
-    groups = np.array([str(p) for p in d.get("patients", [""] * len(X))])
+    # Prefer explicit grouping variable (e.g. site for FNAC)
+    if "groups" in d and any(str(g) not in ("", "nan") for g in d["groups"]):
+        groups = np.array([str(g) for g in d["groups"]])
+    else:
+        groups = np.array([str(p) for p in d.get("patients", [""] * len(X))])
 
     # PanNuke has no patient ids, but nuclei from one patch must not split
     if not any(g not in ("", "nan") for g in groups):
@@ -54,7 +58,7 @@ def load(path, normalize=True):
  
 def inner_cv(groups, n_splits=4, seed=0):
     """Patient-wise when patient ids exist, plain stratified otherwise."""
-    if len(set(groups)) > n_splits and any(g not in ("", "nan") for g in groups):
+    if len(set(groups)) >= n_splits and any(g not in ("", "nan") for g in groups):
         return StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=seed)
     return StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
 

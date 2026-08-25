@@ -1,2 +1,2 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
-cellvit,lld_patient,-1,0.6,0.5666666666666667,1,34,34,13,5,5,
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+cellvit,lld_patient,-1,0.6,0.5666666666666667,0.5,1.0,0.1347596048937185,0.4421875,1.0,patient,13,0.666,1,34,34,13,5,5,
