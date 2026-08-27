@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+virchow,wbc_attr,-1,0.9897272744016179,0.9891415595821055,0.9853795740204092,0.9934269553051253,0.0020804059685803037,0.9846056609503957,0.9928965546720104,row,3099,0.0,0.1,7199,7199,3099,5,5,

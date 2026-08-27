@@ -1,2 +1,2 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
-cellvit,acevedo,-1,0.9753323970855555,0.9724687356626467,0.1,12946,12946,4146,8,8,
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+cellvit,acevedo,-1,0.9753323970855555,0.9724687356626467,0.9700688694486825,0.9800483441988876,0.0026421282307924863,0.9671210796383298,0.9770566370212982,row,4146,0.0,0.1,12946,12946,4146,8,8,

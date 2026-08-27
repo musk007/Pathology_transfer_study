@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+uni,tcga-til,-1,0.9222760784033921,0.8865111023697254,0.8956535591026059,0.9417636604563926,0.011627060759707814,0.8510853993588545,0.9126336123443468,patient,429,0.0,0.001,247822,53000,56275,2,2,

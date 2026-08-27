@@ -1,0 +1,2 @@
+model,dataset,fold,method,balanced_acc,macro_f1,val_balanced_acc,n_train,n_val,n_test,n_lora_layers,trainable_params
+uni,pannuke,3,lora,0.8098689075607115,0.7653659779692855,0.8388988004210954,110781,12309,66654,12,450053

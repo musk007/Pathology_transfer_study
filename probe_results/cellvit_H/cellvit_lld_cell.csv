@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
-cellvit,lld_cell,-1,0.4425620380436697,0.38128485491115743,0.01,8052,8052,2202,14,14,

@@ -1,0 +1,15 @@
+dataset,category,label,n_folds,mdd,mdd_source,chance,floor,best,worst,range,headroom
+acevedo,cells,Acevedo,1,0.007,bootstrap_se,0.125,0.8824,0.9889,0.9447,0.0442,0.1065
+wbc_attr,cells,WBCAtt,1,0.0062,bootstrap_se,0.2,0.9381,0.9948,0.9767,0.0181,0.0567
+matek,cells,AML-LMU,5,0.0375,fold_residual,0.0667,0.5744,0.7982,0.6268,0.1714,0.2238
+helmholtz_cell,cells,AML-MLL,5,0.0165,fold_residual,0.2,0.4562,0.598,0.5204,0.0776,0.1418
+lld_cell,cells,LLD,1,0.1042,bootstrap_se,0.0714,0.3896,0.6063,0.407,0.1993,0.2167
+fnac,clusters,FNAC,5,0.0194,fold_residual,0.5,0.6531,0.8729,0.7533,0.1195,0.2198
+fnac_paired_mgg,clusters,FNAC-MGG,5,0.0602,fold_residual,0.5,0.6367,0.8541,0.6731,0.181,0.2174
+fnac_paired_pap,clusters,FNAC-PAP,5,0.0588,fold_residual,0.5,0.641,0.8384,0.6512,0.1872,0.1973
+pannuke,nuclei,PanNuke,3,0.0074,fold_residual,0.2,0.6147,0.7828,0.6793,0.1036,0.1681
+nucls,nuclei,NuCLS,5,0.0233,fold_residual,0.0833,0.237,0.4366,0.2939,0.1427,0.1996
+breakhis,tissue,BreakHis,5,0.0476,fold_residual,0.5,0.7981,0.9254,0.8008,0.1246,0.1273
+databiox,tissue,DataBiox,5,0.0475,fold_residual,0.3333,0.4295,0.5938,0.4866,0.1071,0.1642
+kather5k,tissue,Kather-5K,5,0.0625,fold_residual,0.125,0.6515,0.8605,0.7523,0.1082,0.209
+patchcamelyon,tissue,PCam,1,0.0412,bootstrap_se,0.5,0.8122,0.9491,0.8209,0.1283,0.1369

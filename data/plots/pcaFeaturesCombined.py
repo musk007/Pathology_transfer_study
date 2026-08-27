@@ -146,7 +146,7 @@ if __name__ == "__main__":
     p.add_argument("--point_size", type=float, default=4)
     p.add_argument("--cmap", default=None, help="override, e.g. tab20")
     p.add_argument("--no_normalize", action="store_true")
-    p.add_argument("--ncols", type=int, default=4)
+    p.add_argument("--ncols", type=int, default=7)
     args = p.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)

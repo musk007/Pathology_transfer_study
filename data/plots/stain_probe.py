@@ -40,13 +40,13 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import make_pipeline
 from sklearn.metrics import balanced_accuracy_score
 
-C_GRID = [1e-3, 1e-2, 1e-1, 1, 10, 100, 1e3]
+C_GRID = [1e-4, 1e-3, 1e-2, 1e-1, 1, 10, 100, 1e3]
 
 
 def load(path, normalize=True):
     d = torch.load(path, map_location="cpu")
     X = d.get("features", d.get("image_features")).float()
-    if normalize:
+    if normalize and not str(d.get("feature_type", "")).startswith("handcrafted"):
         X = torch.nn.functional.normalize(X, dim=-1)
     X = X.numpy()
     if X.shape[0] != len(d["labels"]):
@@ -73,6 +73,7 @@ def fit_predict(X_tr, y_tr, g_tr, X_te, seed=0):
         search.fit(X_tr, y_tr, groups=g_tr)
         best = search.best_params_["logisticregression__C"]
     else:                                   # too few patients to group-split
+        print(f"    note: only {n_groups} patients in train, skipping C search")
         best = 1.0
     pipe.set_params(logisticregression__C=best)
     pipe.fit(X_tr, y_tr)
@@ -81,6 +82,12 @@ def fit_predict(X_tr, y_tr, g_tr, X_te, seed=0):
 
 def run_model(mgg_path, pap_path, seed=0):
     a, b = load(mgg_path), load(pap_path)
+    assert (a["patients"] == b["patients"]).all(), "MGG/PAP rows misaligned"
+    assert (a["folds"] == b["folds"]).all(), "fold assignments differ"
+
+    for name, d_ in (("MGG", a), ("PAP", b)):
+        m = pd.DataFrame({"p": d_["patients"], "f": d_["folds"]}).groupby("p")["f"].nunique()
+        assert (m == 1).all(), f"{name}: patients split across folds: {list(m[m>1].index)}"
 
     X = np.concatenate([a["X"], b["X"]])
     y = np.concatenate([a["y"], b["y"]])                    # diagnosis
@@ -148,9 +155,10 @@ if __name__ == "__main__":
         try:
             for r in run_model(mgg, pap, args.seed):
                 rows.append({"model": model, **r})
-            last = rows[-1]
-            print(f"{model:14s} content {last['content']:.3f}  "
-                  f"stain {last['stain']:.3f}  (fold {last['fold']})")
+            mine = [r for r in rows if r["model"] == model]
+            print(f"{model:14s} content {np.mean([r['content'] for r in mine]):.3f}  "
+                  f"stain {np.mean([r['stain'] for r in mine]):.3f}  "
+                  f"({len(mine)} folds)")
         except Exception as e:
             print(f"{model:14s} FAILED: {type(e).__name__}: {e}")
 

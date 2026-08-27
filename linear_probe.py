@@ -16,7 +16,7 @@ from bootstrap import bootstrap_ci
 
 # use it to determine the best regularizatioon strength per encoder 
 # (smaller is stronger regularization, and larger is weaker regularization)
-C_GRID = [1e-3, 1e-2, 1e-1, 1, 10, 100, 1e3, 1e4]      # same grid for every encoder
+C_GRID = [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1, 10, 100, 1e3, 1e4]      # same grid for every encoder
 
 
 INST_RE = re.compile(r"^(.*)_inst\d+\.png$")

@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+redDino,lld_tile,-1,0.592506087948466,0.5990320329128305,0.4907063218267659,0.9104908015155125,0.10724547040284708,0.39521614747187445,0.7827053406985458,patient,13,0.666,0.01,1677,1677,692,5,5,

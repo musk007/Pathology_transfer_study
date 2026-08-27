@@ -138,17 +138,28 @@ python label_analysis.py \
 python probe_attributes.py \
   --csv /l/users/roba.majzoub/scale/preprocessed/wbc_attr.csv \
   --features /l/users/roba.majzoub/scale/features \
-  --audit attribute_audit_wbc_attr_handcrafted.csv \
-  --dataset wbc_attr
+  --audit /home/roba.majzoub/research/scale/new_analysis/attribute_analysis/wbc_attr_audit.csv \
+  --dataset wbc_attr \
+  --out new_analysis/attribute_analysis/wbc_attrib_analysis.csv
 
 python probe_attributes.py \
   --csv /l/users/roba.majzoub/scale/preprocessed/lld_cell.csv \
   --features /l/users/roba.majzoub/scale/features \
-  --audit attribute_audit_lld_cell_handcrafted.csv \
-  --dataset lld_cell
+  --audit /home/roba.majzoub/research/scale/new_analysis/attribute_analysis/lld_attr_audit.csv \
+  --dataset lld_cell \
+  --out new_analysis/attribute_analysis/lld_cell_analysis.csv
 ```
 
 #### Nucleus crops analysis
 ```
-python nuc_crop_analysis.py --features_dir /l/users/roba.majzoub/scale/features
+python nuc_crop_analysis.py \
+  --features_dir /l/users/roba.majzoub/scale/features \
+  --results probe_results/all_results.csv \
+  --datasets nucls --models uni dinobloom
+```
+
+#### Extra -Plotting results into figures-
+
+```
+python data/plots/plot_rank.py --csv new_analysis/feature_rank/feature_rank.csv --out_dir figure_plots/features_rank/
 ```

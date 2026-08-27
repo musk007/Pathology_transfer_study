@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+unicas,patchcamelyon,-1,0.8208714992653707,0.8182823191249247,0.7837939137627588,0.8561727419885434,0.018383355936510345,0.7772266079718414,0.8584105653250543,patient,129,0.0,0.01,262144,53000,32768,2,2,

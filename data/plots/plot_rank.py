@@ -55,6 +55,7 @@ DISPLAY = {
     "patchcamelyon": "PatchCamelyon",
     "tcga-til": "TCGA-TIL",
     "wbc_attr": "WBCAttr",
+    "databiox": "DataBiox",
 }
  
  
@@ -107,11 +108,13 @@ plt.rcParams.update({
  
  
 def heatmap(df, out):
-    piv = df.pivot_table(index="model", columns="dataset", values="eff_frac")
- 
+    piv = df.pivot_table(index="model", columns="dataset", values=FRAC)
+    vals = piv.values * 100
+    mid = np.nanmin(vals) + 0.5 * (np.nanmax(vals) - np.nanmin(vals))
+
     fig, ax = plt.subplots(figsize=(1.5 + 0.72 * piv.shape[1],
                                     1.5 + 0.46 * piv.shape[0]))
-    im = ax.imshow(piv.values * 100, cmap="cividis", aspect="auto")
+    im = ax.imshow(vals, cmap="cividis", aspect="auto")
  
     ax.set_xticks(range(piv.shape[1]))
     ax.set_xticklabels([display_of(c) for c in piv.columns], rotation=45,
@@ -126,7 +129,7 @@ def heatmap(df, out):
             if not np.isnan(v):
                 ax.text(j, i, f"{v*100:.0f}", ha="center", va="center",
                         fontsize=FS_CELL, fontweight="bold",
-                        color="w" if v * 100 < 40 else "k")
+                        color="w" if v * 100 < mid else "k")
  
     cb = fig.colorbar(im, ax=ax, shrink=0.7)
     cb.set_label("Effective Rank / Achievable Rank (%)", fontsize=FS_LABEL,
@@ -142,6 +145,12 @@ def heatmap(df, out):
     plt.close(fig)
     print(f"-> {out}")
  
+FRAC = "eff_frac_capped"
+FRAC_LABEL = "Effective Rank / Achievable Rank (%)"
+ 
+# datasets never annotated on the scatter (still plotted, just not labelled)
+NO_LABEL_DATASETS = {"lld_patient"}
+ 
  
 def rank_vs_acc(rank, results, out):
     acc = (results.groupby(["model", "dataset"])["balanced_acc"]
@@ -152,45 +161,17 @@ def rank_vs_acc(rank, results, out):
         return
  
     datasets = sorted(m["dataset"].unique())
-    cmap = plt.get_cmap("tab20")(np.linspace(0, 1, max(len(datasets), 2)))
+    cmap = plt.get_cmap("tab20")(np.arange(len(datasets)) % 20)
  
     fig, ax = plt.subplots(figsize=(10.5, 6.5))
     for d, c in zip(datasets, cmap):
         s = m[m["dataset"] == d]
-        ax.scatter(s["eff_frac"] * 100, s["balanced_acc"], s=44,
+        ax.scatter(s[FRAC] * 100, s["balanced_acc"], s=44,
                    color=c, label=display_of(d), alpha=0.8)
  
-    # --- outliers: low rank AND low accuracy -------------------------------
-    # label only the N most extreme; stack them at fixed positions with leader
-    # lines so they cannot print on top of each other
-    m = m.copy()
-    m["score"] = (m["eff_frac"].rank(pct=True)
-                  + m["balanced_acc"].rank(pct=True))
-    # cand = m[(m["eff_frac"] <= m["eff_frac"].quantile(0.15))
-    #          & (m["balanced_acc"] <= m["balanced_acc"].quantile(0.15))]
-    # cand = cand.sort_values("score")
+
  
-    # for k, (_, r) in enumerate(cand.head(N_LABEL).iterrows()):
-    #     ax.annotate(f"{model_display_of(r['model'])}/"
-    #                 f"{display_of(r['dataset'])}",
-    #                 xy=(r["eff_frac"] * 100, r["balanced_acc"]),
-    #                 xytext=(0.58, 0.30 - 0.055 * k),
-    #                 textcoords="axes fraction",
-    #                 fontsize=FS_ANNOT, fontweight="bold",
-    #                 ha="left", va="center",
-    #                 arrowprops=dict(arrowstyle="-", lw=0.8, color="0.45",
-    #                                 shrinkA=2, shrinkB=4))
- 
-    # if len(cand) > N_LABEL:
-    #     print(f"\n{len(cand)} joint low-rank/low-accuracy points "
-    #           f"({N_LABEL} labelled on the figure):")
-    #     out_tbl = cand.assign(dataset=cand["dataset"].map(display_of),
-    #                           model=cand["model"].map(model_display_of))
-    #     print(out_tbl[["model", "dataset", "eff_frac", "balanced_acc"]]
-    #           .to_string(index=False))
- 
-    ax.set_xlabel("Effective Rank / Dim (%)", fontsize=FS_LABEL,
-                  fontweight="bold")
+    ax.set_xlabel(FRAC_LABEL, fontsize=FS_LABEL, fontweight="bold")
     ax.set_ylabel("Balanced Accuracy", fontsize=FS_LABEL, fontweight="bold")
     ax.tick_params(labelsize=FS_TICK - 1)
     for t in ax.get_xticklabels() + ax.get_yticklabels():
@@ -206,6 +187,8 @@ def rank_vs_acc(rank, results, out):
     fig.savefig(out, dpi=150)
     plt.close(fig)
     print(f"-> {out}")
+ 
+
  
  
 if __name__ == "__main__":
