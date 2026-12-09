@@ -76,6 +76,9 @@ def oof_correct(d, seed=0):
     if not folds:
         raise ValueError("no folds in payload")
 
+    m = pd.DataFrame({"p": d["patient"], "f": d["fold"]}).groupby("p")["f"].nunique()
+    assert (m == 1).all(), f"patients split across folds: {list(m[m>1].index)}"
+
     for k in folds:
         te = d["fold"] == k
         tr = ~te
@@ -91,6 +94,9 @@ def oof_correct(d, seed=0):
             gs.fit(d["X"][tr], d["y"][tr], groups=g_tr)
             pipe.set_params(
                 logisticregression__C=gs.best_params_["logisticregression__C"])
+        else:
+            print(f"    note: fold {k}, no C search "
+                    f"({len(set(g_tr))} patients, {len(set(d['y'][tr]))} classes)")
         pipe.fit(d["X"][tr], d["y"][tr])
         correct[te] = pipe.predict(d["X"][te]) == d["y"][te]
     return correct
@@ -105,8 +111,9 @@ def per_patient_accuracy(d, correct):
 def paired_stats(delta, n_boot=10000, seed=0):
     """Wilcoxon signed-rank against 0, plus a bootstrap CI on the mean."""
     delta = np.asarray(delta, dtype=float)
-    out = {"n": len(delta), "mean_delta": float(delta.mean()),
-           "median_delta": float(np.median(delta))}
+    out = {"n": len(delta), "n_zero": int((delta == 0).sum()),
+        "mean_delta": float(delta.mean()),
+        "median_delta": float(np.median(delta))}
 
     nz = delta[delta != 0]
     if len(nz) >= 5:
@@ -132,6 +139,9 @@ def run_model(mgg_path, pap_path, seed=0):
     j = acc_a.join(acc_b, lsuffix="_mgg", rsuffix="_pap", how="inner")
     if j.empty:
         raise ValueError("no patients shared between the two stains")
+    n_shared, n_a, n_b = len(j), len(acc_a), len(acc_b)
+    if n_shared < min(n_a, n_b):
+        print(f"  warning: {n_shared} shared patients from {n_a} MGG / {n_b} PAP")
 
     delta = (j["acc_mgg"] - j["acc_pap"]).values
     stats = paired_stats(delta, seed=seed)
@@ -185,7 +195,8 @@ if __name__ == "__main__":
         print(f"  encoders                : {agg['n']}")
         print(f"  mean of per-encoder delta: {agg['mean_delta']:+.4f} "
               f"[{agg['ci_lo']:+.4f}, {agg['ci_hi']:+.4f}]")
-        print(f"  Wilcoxon p              : {agg['wilcoxon_p']:.4f}")
+        spans_zero = ((df["ci_lo"] < 0) & (df["ci_hi"] > 0)).sum()
+        print(f"  encoders whose CI spans zero: {spans_zero}/{len(df)}")
         print(f"  direction               : {agg['n_favour_mgg']} favour MGG, "
               f"{agg['n_favour_pap']} favour PAP")
         sig = df["wilcoxon_p"] < 0.05

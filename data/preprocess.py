@@ -34,6 +34,11 @@ label_mapper = {
     "nucls": "tissue",
     "tcga-til": "tissue",
     "fnac": "cellular",
+    "pannuke_fov": "tissue",
+    "nucls_fov": "tissue",
+    "multicyto": "cellular",
+    "multicyto_fov": "cellular",
+    "riva_fov": "cellular",
 }
 
 # level -> (folder under data_root, registry of processing functions)

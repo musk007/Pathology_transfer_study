@@ -32,17 +32,17 @@ import argparse
 import numpy as np
 import pandas as pd
 import torch
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import balanced_accuracy_score
-from sklearn.model_selection import GridSearchCV, StratifiedGroupKFold, StratifiedKFold
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
+# The encoder probe MUST use the same protocol as the handcrafted floor
+# (label_analysis.probe_attribute): same C grid, same outer 5-fold and inner
+# 4-fold CV, both patient-grouped where ids exist. Headroom = FM - floor is
+# only meaningful if both sides are scored identically, so the function is
+# imported rather than re-implemented.
+from label_analysis import probe_attribute
 
 # fixed by the pre-registration
 CLASS_REDUNDANCY_MAX = 0.85
 LOW_POWER_MAJORITY = 0.90
 MIN_CLASS_COUNT = 20
-C_GRID = [1e-2, 1e-1, 1, 10, 100]
 
 
 def retained_attributes(audit_csv):
@@ -80,30 +80,16 @@ def load_aligned(feature_file, df, normalize=True):
 
 
 def probe_one(X, y, groups, seed=0):
-    """5-fold probe of one attribute; patient-grouped where ids exist."""
+    """Same label-space filter as label_analysis.clean_attribute, then the
+    floor's own probe, so FM and handcrafted are scored identically."""
     y = np.asarray(y).astype(str)
     keep = pd.Series(y).groupby(y).transform("size").values >= MIN_CLASS_COUNT
-    X, y, groups = X[keep], y[keep], np.asarray(groups)[keep]
+    X, y = X[keep], y[keep]
+    groups = np.asarray([str(g) for g in groups])[keep]
     if len(set(y)) < 2:
         return np.nan, 0
-
-    g = pd.Series(groups).astype(str)
-    grouped = g.nunique() > 5 and not g.str.lower().isin(["", "nan"]).any()
-    cv = (StratifiedGroupKFold(5, shuffle=True, random_state=seed) if grouped
-          else StratifiedKFold(5, shuffle=True, random_state=seed))
-    splits = cv.split(X, y, g) if grouped else cv.split(X, y)
-
-    scores = []
-    for tr, te in splits:
-        pipe = make_pipeline(
-            StandardScaler(),
-            LogisticRegression(max_iter=20000, tol=1e-3, class_weight="balanced"))
-        gs = GridSearchCV(pipe, {"logisticregression__C": C_GRID},
-                          cv=StratifiedKFold(3, shuffle=True, random_state=seed),
-                          scoring="balanced_accuracy", n_jobs=4)
-        gs.fit(X[tr], y[tr])
-        scores.append(balanced_accuracy_score(y[te], gs.best_estimator_.predict(X[te])))
-    return float(np.mean(scores)), len(set(y))
+    ba, _, k = probe_attribute(X, y, groups, seed)
+    return ba, k
 
 
 if __name__ == "__main__":
@@ -120,6 +106,11 @@ if __name__ == "__main__":
     df = pd.read_csv(args.csv)
     keep = retained_attributes(args.audit)
     attrs = keep["attribute"].tolist()
+    if "lld" in args.dataset:                              # <- add from here
+        from data.labelMaps import LLD_ATTR_NA
+        for a in attrs:
+            if a in df.columns:
+                df.loc[df[a] == LLD_ATTR_NA, a] = np.nan   # <- to here
     if not attrs:
         raise SystemExit("no attributes survive the filter")
 

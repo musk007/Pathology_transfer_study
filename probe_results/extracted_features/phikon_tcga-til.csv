@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
-phikon,tcga-til,-1,0.9280914785075802,0.8923128246100974,0.001,247822,53000,56275

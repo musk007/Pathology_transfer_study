@@ -1,6 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
-cellvit,fnac_paired_pap,0,0.5865196078431372,0.5835727969348659,1.0,823,823,188,2,2,
-cellvit,fnac_paired_pap,1,0.7906388361796332,0.7945736434108528,0.01,799,799,212,2,2,
-cellvit,fnac_paired_pap,2,0.7233665559246956,0.7115358211824148,0.01,820,820,191,2,2,
-cellvit,fnac_paired_pap,3,0.8045454545454545,0.8043473764761846,0.1,791,791,220,2,2,
-cellvit,fnac_paired_pap,4,0.5859507640067911,0.50306104152258,0.01,811,811,200,2,2,

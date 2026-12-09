@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
-cellvit,tcga-til,-1,0.8973891716613015,0.8578372952003896,0.01,247822,53000,56275,2,2,

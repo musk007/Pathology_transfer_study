@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
-biomedclip,lld_tile,-1,0.6784439649869445,0.6565594285051298,0.5347623860711946,0.9002441793802669,0.10543969305178373,0.3833492397274508,0.8630725362038646,patient,13,0.666,0.001,1677,1677,692,5,5,

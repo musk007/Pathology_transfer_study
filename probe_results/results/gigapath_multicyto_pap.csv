@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+gigapath,multicyto_pap,-1,0.8909674992386833,0.8384940677128575,0.586925492086658,0.9500483371541805,0.1227386928442973,0.49364464870934466,0.9462463094685634,patient,6,0.0,0.001,10157,10157,1725,2,2,

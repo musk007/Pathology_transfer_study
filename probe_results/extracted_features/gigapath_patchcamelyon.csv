@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
-gigapath,patchcamelyon,-1,0.935190686301677,0.9350592402740359,0.001,262144,53000,32768,2,2,

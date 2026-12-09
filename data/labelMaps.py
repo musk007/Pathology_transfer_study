@@ -184,3 +184,34 @@ def label_table():
         vals = ", ".join(f"{v}: {k}" for k, v in sorted(m.items(), key=lambda kv: kv[1]))
         lines.append(f"| {a} | {vals} |")
     return "\n".join(lines)
+
+
+MULTICYTO_CLASS_MAP = {
+    # Papanicolaou, oral cavity
+    "pap_anormal":                 ("pap", "abnormal"),
+    "pap_saudavel":                ("pap", "normal"),
+    "pap_reacional":               None,      # reactive: neither class, excluded
+    "pap_fora_de_foco":            None,      # out of focus
+    "pap_sanguinea":               None,      # blood cell
+    "pap_em_divisao":              None,      # mitosis, too rare
+    "pap_nao_definida":            None,      # undefined
+    # AgNOR, cervix
+    "agnor_Nucleus":               ("agnor", "epithelial_nucleus"),
+    "agnor_Leukocyte_Nucleus":     ("agnor", "leukocyte_nucleus"),
+    "agnor_Cluster":               None,      # sub-nuclear NOR dots, ~1 um
+    "agnor_Satellite":             None,
+    "agnor_Nucleus_out_of_focus":  None,
+    "agnor_Overlapped_Nuclei":     None,
+    "agnor_non_viable_nucleus":    None,
+    # Feulgen, cervix
+    "feulgen_alterada":            ("feulgen", "altered"),
+    "feulgen_intermediaria":       ("feulgen", "intermediate"),
+    "feulgen_velhas":              ("feulgen", "mature"),
+    "feulgen_neutrofilo":          ("feulgen", "neutrophil"),
+    "feulgen_sujeira":             None,      # debris
+    "feulgen_sobreposicao":        None,      # overlap
+    "feulgen_nao_identificado":    None,
+    "feulgen_mancha":              None,      # stain spot
+}
+MULTICYTO_ORGAN = {"pap": "Oral cavity", "agnor": "Cervix", "feulgen": "Cervix"}
+MULTICYTO_STAIN = {"pap": "PAP", "agnor": "AgNOR", "feulgen": "Feulgen"}

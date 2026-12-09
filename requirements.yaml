@@ -15,6 +15,7 @@ creating virchow env: (includes provgigapath, biomeclip, h-optimus, conch, phiko
   - pip install numba
   - pip install einops
   - pip install scikit-learn
+  - pip install concept-erasure
 
 creating keep env: ()
   - conda create -n keep python=3.11
@@ -41,3 +42,21 @@ creating medgemma env: (includes siglip2)
   - pip install pandas
   - pip install scikit-learn
   - pip install h5py
+
+Models Params (M):
+  - UNI2 681.3942
+  - Virchow2 631.2394
+  - Provgigaptath 1134.953984
+  - CONCH 395.23276
+  - Phikon 303.35181
+  - DinoBloom-L 303.228928
+  - RedDINO-L 303.227904
+  - BiomedCLIP 195.902721
+  - H-Optimus-1 1134.774272
+  - CellViT-SAM-H 699.74149
+  - DINOv2 304.367616
+  - UniCAS 303.777024
+  - CytoFM 85.798656
+  - CROWN 303.778048
+  - MedGemma1.5 416.866032
+  - SigLIP2 92.884224

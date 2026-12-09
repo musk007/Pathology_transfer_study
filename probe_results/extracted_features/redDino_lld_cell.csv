@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
-redDino,lld_cell,-1,0.520688162436012,0.3998047155468688,0.001,8052,8052,2202

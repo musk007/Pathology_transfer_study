@@ -1,0 +1,4 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test,classes_kept
+handcrafted,pannuke_fov_32um,1,0.6681048761395004,0.5505817690487713,0.6443334141481961,0.689215412230492,0.0115307489375144,0.5289136745610322,0.5701081753880165,row,3515,0.0,0.01,7030,7030,3515,5,5,,connective;dead;epithelial;inflammatory;neoplastic
+handcrafted,pannuke_fov_32um,2,0.6493136640934521,0.5347806541352178,0.623113710280757,0.6780747091368903,0.013743816566847361,0.5153914654179869,0.5548515659527665,row,3244,0.0,0.1,7301,7301,3244,5,5,,connective;dead;epithelial;inflammatory;neoplastic
+handcrafted,pannuke_fov_32um,3,0.5890290724117386,0.5364209573751011,0.5585552653707966,0.6159854106612318,0.014958950613987628,0.5152847032996668,0.5541974817519401,row,3786,0.0,0.1,6759,6759,3786,5,5,,connective;dead;epithelial;inflammatory;neoplastic

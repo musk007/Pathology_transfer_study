@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+cytofm,patchcamelyon,-1,0.8485608960668889,0.847156484754571,0.8183875549972537,0.8788330614789095,0.01514883787485708,0.8144118705789831,0.8801520857884931,patient,129,0.0,0.01,262144,53000,32768,2,2,

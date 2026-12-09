@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+medgemma,multicyto_pap,-1,0.885748747559308,0.8475553195924554,0.5313602839676228,0.95013624422647,0.15190788700034746,0.4994989840762621,0.9447085653734508,patient,6,0.0,0.01,10157,10157,1725,2,2,

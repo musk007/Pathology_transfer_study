@@ -1,6 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
-handcrafted,kather5k,0,0.6966869808917852,0.6081972481173403,0.1,3918,3918,1082,7,8,empty
-handcrafted,kather5k,1,0.5411213190431636,0.5403005479380365,1.0,4218,4218,782,7,8,empty
-handcrafted,kather5k,2,0.5518477569845968,0.42061502548330526,1.0,4327,4327,673,6,8,adipose;empty
-handcrafted,kather5k,3,0.7132682749077144,0.6249626152389524,0.1,3436,3436,1564,8,8,
-handcrafted,kather5k,4,0.7543939257020733,0.7317044926180093,0.1,4101,4101,899,8,8,

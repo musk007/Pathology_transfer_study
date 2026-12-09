@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
-biomedclip,patchcamelyon,-1,0.8343234095046188,0.8336700467281106,0.1,262144,53000,32768,2,2,

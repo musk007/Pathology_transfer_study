@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+dinobloom,multicyto_feulgen,-1,0.7420646315801764,0.7350588170522632,0.7266186342593475,0.751076310153691,0.008683765965686525,0.7137481683212059,0.7509543511043366,patient,2,0.0,0.001,12515,12515,1241,4,4,

@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
-gigapath,tcga-til,-1,0.9167236773847316,0.8810679562695305,0.001,247822,53000,56275

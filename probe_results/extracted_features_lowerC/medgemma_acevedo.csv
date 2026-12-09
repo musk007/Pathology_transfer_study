@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
-medgemma,acevedo,-1,0.9847043381509893,0.9834281530855227,0.9803365683318086,0.9885340291285561,0.0020837067697924427,0.9790989773655663,0.9873022237507506,row,4146,0.0,0.1,12946,12946,4146,8,8,

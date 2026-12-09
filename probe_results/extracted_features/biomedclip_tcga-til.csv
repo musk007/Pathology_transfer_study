@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
-biomedclip,tcga-til,-1,0.8694538417938353,0.8242686320892476,1,247822,53000,56275

@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
-dinobloom,tcga-til,-1,0.904052662237949,0.8653357646839263,0.8759016222002655,0.9261460621443904,0.013070713022179844,0.8229855101274949,0.8973728945841074,patient,429,0.0,0.001,247822,53000,56275,2,2,

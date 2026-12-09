@@ -1,0 +1,120 @@
+images per stain x split
+ split    train   val    All
+stain                      
+agnor    13260  1351  14611
+feulgen   3130   195   3325
+pap       8614   902   9516
+All      25004  2448  27452
+
+slides per stain x split
+ split    train  val
+stain              
+agnor       15   15
+feulgen      2    2
+pap          6    6
+
+images with no recoverable slide ID
+ stain  agnor  feulgen   pap
+slide                      
+False  14611      590  9221
+True       0     2735   295
+
+slides spanning >1 split: 21 of 21
+slide
+2019_07_10__14_48__0045    2
+2019_07_10__16_23__0048    2
+2019_07_16__09_06__0001    2
+2019_12_13__10_45__0038    2
+2019_12_13__10_45__0039    2
+2020_11_30__12_37__0826    2
+A                          2
+B                          2
+C                          2
+D                          2
+E                          2
+F                          2
+G                          2
+H                          2
+I                          2
+J                          2
+K                          2
+L                          2
+M                          2
+N                          2
+O                          2
+
+images per slide
+ stain    slide                  
+agnor    A                          2007
+         B                           929
+         C                           602
+         D                          3319
+         E                           793
+         F                           520
+         G                           394
+         H                          1018
+         I                           481
+         J                           411
+         K                          2316
+         L                           603
+         M                           430
+         N                           387
+         O                           401
+feulgen  2019_07_16__09_06__0001     590
+pap      2019_07_10__14_48__0045    4976
+         2019_07_10__16_23__0048    2974
+         2019_12_13__10_45__0038     350
+         2019_12_13__10_45__0039     394
+         2020_11_30__12_37__0826     527
+
+annotations per class x split
+ split                                train    val     All
+stain   class                                            
+agnor   agnor_Cluster                35664   4014   39678
+        agnor_Leukocyte_Nucleus       6910    724    7634
+        agnor_Nucleus                19598   2142   21740
+        agnor_Nucleus_out_of_focus   13040   1423   14463
+        agnor_Overlapped_Nuclei       1956    194    2150
+        agnor_Satellite               9276    884   10160
+        agnor_non_viable_nucleus      2036    207    2243
+feulgen feulgen_alterada              4356    218    4574
+        feulgen_intermediaria        10420    639   11059
+        feulgen_mancha                2156    128    2284
+        feulgen_nao_identificado      9906    628   10534
+        feulgen_neutrofilo            7732    450    8182
+        feulgen_sobreposicao          3240    169    3409
+        feulgen_sujeira                860     66     926
+        feulgen_velhas                4508    276    4784
+pap     pap_anormal                  16750   1543   18293
+        pap_em_divisao                  88      4      92
+        pap_fora_de_foco             16360   1688   18048
+        pap_nao_definida               126      9     135
+        pap_reacional                  490     85     575
+        pap_sanguinea                 5938    641    6579
+        pap_saudavel                  2698    232    2930
+All                                 174108  16364  190472
+
+cells per class x slide
+ class                    agnor_Leukocyte_Nucleus  agnor_Nucleus  pap_anormal  pap_saudavel
+slide                                                                                     
+2019_07_10__14_48__0045                        0              0        11948           261
+2019_07_10__16_23__0048                        0              0         4896           407
+2019_12_13__10_45__0038                        0              0          622            13
+2019_12_13__10_45__0039                        0              0          589            77
+2020_11_30__12_37__0826                        0              0           57          2154
+A                                              0           4045            0             0
+B                                            687            365            0             0
+C                                            111           1545            0             0
+D                                           2992           3864            0             0
+E                                            129           1068            0             0
+F                                            236             95            0             0
+G                                             96           1068            0             0
+H                                              0           1193            0             0
+I                                            205            346            0             0
+J                                              6           1331            0             0
+K                                              2           1500            0             0
+L                                            248            601            0             0
+M                                             56            428            0             0
+N                                             28            551            0             0
+O                                           2838           3740            0             0
+UNKNOWN                                        0              0          181            18

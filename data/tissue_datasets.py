@@ -48,7 +48,8 @@ def extract_patches(data_root, splits=("train", "valid", "test")):
 PanNuke  : 0.25 um/px  ->  16 um = 64 px native      -> no resampling
 NuCLS    : 0.20 um/px  ->  16 um = 80 px native      -> resized 80 -> 64
 '''
- 
+PANNUKE_MPP = 0.25   # um/px, 40x
+NUCLS_MPP = 0.20     # um/px
 CROP_SIZE = 64          # pixels; 16 um at PanNuke's 0.25 um/px
 MIN_AREA = 20           # skip tiny fragments
 def crop_nucleus(image, cy, cx, size):
@@ -63,12 +64,71 @@ def crop_nucleus(image, cy, cx, size):
         image[y0:y1, x0:x1]
     return out
 
+
+def _nucls_folds(splits_dir):
+    """Official slide-wise folds: slide name -> 0-indexed test fold.
+    Fails loudly: a missing splits_dir used to yield fold=-1 for every row,
+    which linear_probe then silently replaced with a generated CV."""
+    if not splits_dir:
+        raise ValueError("NuCLS needs splits_dir (the official train_test_splits "
+                         "folder); without it every nucleus gets fold=-1")
+    files = sorted(glob.glob(os.path.join(splits_dir, "fold_*_test.csv")))
+    if not files:
+        raise FileNotFoundError(f"no fold_*_test.csv in {splits_dir}")
+    fold_of = {}
+    for f in files:
+        for _, r in pd.read_csv(f).iterrows():
+            if int(r["fold"]) != 999:            # 999 is a debug split
+                s, k = str(r["slide_name"]), int(r["fold"]) - 1
+                if fold_of.get(s, k) != k:
+                    raise ValueError(f"slide {s} is a test slide in two folds")
+                fold_of[s] = k
+    print(f"NuCLS official folds: {len(fold_of)} slides in "
+          f"{len(set(fold_of.values()))} folds")
+    return fold_of
 # ------------ nucls cropping function
 NUCLS_CROP = 80         # 16 um at NuCLS's 0.2 um/px, resized to CROP_SIZE
 
+# ------------ nucls cropping function
+FOV_UM = (16, 32, 48)        # PanNuke patches are 64 um; 48 is the largest that fits
+OUT_MPP = 0.25               # PanNuke native
 
-# -------------------------------------------------------------------------------
-# -------------------------------------------------------------------------------
+def _fits(h, w, cy, cx, win):
+    half = win // 2
+    return cy - half >= 0 and cx - half >= 0 and cy - half + win <= h and cx - half + win <= w
+
+
+def _fov_crop(image, cy, cx, bbox, fov_um, mpp):
+    """Centred fov_um window resampled to OUT_MPP, plus the centre nucleus bbox
+    in normalised crop coords (y0, x0, y1, x1) for later centre-token pooling."""
+    win = int(round(fov_um / mpp))
+    top, left = cy - win // 2, cx - win // 2
+    crop = np.ascontiguousarray(image[top:top + win, left:left + win])
+    out_px = int(round(fov_um / OUT_MPP))
+    if win != out_px:
+        crop = np.asarray(Image.fromarray(crop).resize((out_px, out_px), Image.BILINEAR))
+    y0, x0, y1, x1 = bbox
+    nb = np.clip([(y0 - top) / win, (x0 - left) / win,
+                  (y1 - top) / win, (x1 - left) / win], 0, 1)
+    return crop, dict(zip(["bbox_y0", "bbox_x0", "bbox_y1", "bbox_x1"],
+                          np.round(nb, 4).tolist()))
+
+
+def _save(crop, path):
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        Image.fromarray(crop).save(path)
+
+
+def _split_by_fov(dataset_df, rows, fovs, dropped):
+    df = pd.DataFrame(rows)
+    n = df[df["fov_um"] == fovs[0]]
+    print(f"\n{len(n)} nuclei kept at every FoV, {dropped} dropped (largest window "
+          f"does not fit); {n['source_patch'].nunique()} source images")
+    print("\nnuclei per class (identical at every FoV):\n", n["class"].value_counts())
+    return {f"{f}um": pd.concat([dataset_df, df[df["fov_um"] == f]], ignore_index=True)
+            for f in fovs}
+
 
 # ------------------------   Preprocessing functions    ------------------------
 
@@ -455,13 +515,7 @@ def process_nucls(data_root, dataset_name, dataset_df, label_type,
     rows, skipped = [], {}
 
     # official slide-wise folds: slide -> fold index (test fold it belongs to)
-    fold_of = {}
-    if splits_dir:
-        for f in sorted(glob.glob(os.path.join(splits_dir, "fold_*_test.csv"))):
-            fd = pd.read_csv(f)
-            for _, r in fd.iterrows():
-                if int(r["fold"]) != 999:            # 999 is a debug split
-                    fold_of[str(r["slide_name"])] = int(r["fold"]) - 1   # 0-indexed
+    fold_of = _nucls_folds(splits_dir)
     for subset in subsets:
         img_dir = os.path.join(image_root, subset, "rgb")
         csv_dir = os.path.join(image_root, subset, "csv")
@@ -649,6 +703,125 @@ def process_til(data_root, dataset_name, dataset_df, label_type,
 # -------------------------------------------------------------------------------
 # -------------------------------------------------------------------------------
 
+
+# ----------------  PanNuke multi-FoV
+def process_pannuke_fov(data_root, dataset_name, dataset_df, label_type,
+                        output_dir=None, fovs=FOV_UM, min_area=MIN_AREA, **kwargs):
+    image_root = os.path.join(data_root, "PanNuke")
+    crop_root = os.path.join(output_dir or image_root, "fov_crops", "pannuke")
+    big = int(round(max(fovs) / PANNUKE_MPP))
+    rows, dropped = [], 0
+
+    for fold in ["1", "2", "3"]:
+        base = os.path.join(image_root, f"fold_{fold}")
+        types = np.load(os.path.join(base, f"images/fold{fold}/types.npy"))
+        masks = np.load(os.path.join(base, f"masks/fold{fold}/masks.npy"), mmap_mode="r")
+        images = np.load(os.path.join(base, f"images/fold{fold}/images.npy"), mmap_mode="r")
+
+        for i in tqdm(range(len(masks)), desc=f"pannuke_fov/fold{fold}"):
+            mask = np.asarray(masks[i])
+            image = np.asarray(images[i]).astype(np.uint8)
+            h, w = mask.shape[:2]
+            organ, src = str(types[i]), f"fold{fold}_img{i:05d}"
+
+            for channel, clss in PANNUKE_CLASSES.items():
+                inst_map = mask[:, :, channel]
+                for inst_id in np.unique(inst_map[inst_map > 0]):
+                    ys, xs = np.where(inst_map == inst_id)
+                    if len(ys) < min_area:
+                        continue
+                    cy, cx = int(ys.mean()), int(xs.mean())
+                    if not _fits(h, w, cy, cx, big):
+                        dropped += 1
+                        continue
+                    bbox = (ys.min(), xs.min(), ys.max() + 1, xs.max() + 1)
+                    name = f"{src}_inst{int(inst_id)}.png"   # INST_RE -> grouped by patch
+
+                    for fov in fovs:
+                        crop, nb = _fov_crop(image, cy, cx, bbox, fov, PANNUKE_MPP)
+                        path = os.path.join(crop_root, f"{fov}um", clss, name)
+                        _save(crop, path)
+                        rows.append({
+                            "dataset": dataset_name, "image": os.path.abspath(path),
+                            "class": clss, "class_id": channel,
+                            "label_type": label_type, "split": f"fold{fold}",
+                            "patient_wise": 0, "patient": "",
+                            "caption": f"an H&E image centred on a {clss} nucleus "
+                                       f"in {organ.lower()} tissue",
+                            "organ": organ, "source_patch": src,
+                            "instance_id": int(inst_id), "nucleus_uid": f"{src}_{int(inst_id)}",
+                            "fov_um": fov, "area": int(len(ys)), **nb,
+                            "magnification": "40x", "stain": "H&E",
+                        })
+    return _split_by_fov(dataset_df, rows, list(fovs), dropped)
+
+# -------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------
+
+# ----------------  NuCLS multi-FoV
+def process_nucls_fov(data_root, dataset_name, dataset_df, label_type,
+                      output_dir=None, fovs=FOV_UM, min_area=MIN_AREA,
+                      subsets=("",), splits_dir=None, **kwargs):
+    image_root = os.path.join(data_root, "NuCLS")
+    crop_root = os.path.join(output_dir or image_root, "fov_crops", "nucls")
+    big = int(round(max(fovs) / NUCLS_MPP))
+    class_to_id = {v: k for k, v in NUCLS_RAW_CLASSES.items()}
+    fold_of = _nucls_folds(splits_dir)
+    rows, dropped = [], 0
+
+    for subset in subsets:
+        img_dir = os.path.join(image_root, subset, "rgb")
+        csv_dir = os.path.join(image_root, subset, "csv")
+        for img_path in tqdm(sorted(glob.glob(os.path.join(img_dir, "*.png"))),
+                             desc=f"nucls_fov/{subset}"):
+            stem = os.path.splitext(os.path.basename(img_path))[0]
+            csv_path = os.path.join(csv_dir, stem + ".csv")
+            if not os.path.exists(csv_path):
+                continue
+            image = np.asarray(Image.open(img_path).convert("RGB"), np.uint8)
+            h, w = image.shape[:2]
+            ann = pd.read_csv(csv_path)
+            patient = re.search(r"TCGA-[A-Z0-9]{2}-[A-Z0-9]{4}", stem)
+            slide_m = re.search(r"TCGA-[A-Z0-9]{2}-[A-Z0-9]{4}-DX\d", stem)
+            slide = slide_m.group(0) if slide_m else ""
+
+            for idx, r in ann.iterrows():
+                clss = str(r["raw_classification"]).strip().replace("correction_", "")
+                if clss not in class_to_id:
+                    continue
+                y0, x0, y1, x1 = int(r["ymin"]), int(r["xmin"]), int(r["ymax"]), int(r["xmax"])
+                if (y1 - y0) * (x1 - x0) < min_area:
+                    continue
+                cy, cx = (y0 + y1) // 2, (x0 + x1) // 2
+                if not _fits(h, w, cy, cx, big):
+                    dropped += 1
+                    continue
+                name = f"{stem}_inst{int(idx):05d}.png"
+
+                for fov in fovs:
+                    crop, nb = _fov_crop(image, cy, cx, (y0, x0, y1, x1), fov, NUCLS_MPP)
+                    path = os.path.join(crop_root, f"{fov}um", clss, name)
+                    _save(crop, path)
+                    rows.append({
+                        "dataset": dataset_name, "image": os.path.abspath(path),
+                        "class": clss, "class_id": class_to_id[clss],
+                        "label_type": label_type, "split": "",
+                        "fold": fold_of.get(slide, -1), "slide": slide,
+                        "patient_wise": 1, "patient": patient.group(0) if patient else "",
+                        "caption": f"an H&E image centred on a "
+                                   f"{clss.replace('_', ' ')} nucleus in breast tissue",
+                        "organ": "Breast", "source_patch": stem,
+                        "instance_id": int(idx), "nucleus_uid": f"{stem}_{int(idx)}",
+                        "fov_um": fov, "area": (y1 - y0) * (x1 - x0), **nb,
+                        "magnification": "40x", "stain": "H&E",
+                    })
+    n_unmatched = sum(r["fold"] == -1 for r in rows) // len(fovs)
+    print(f"nuclei on slides absent from the official folds (fold -1): {n_unmatched}")
+    return _split_by_fov(dataset_df, rows, list(fovs), dropped)
+
+# -------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------
+
 TISSUE_REGISTRY = {
     "kather5k": process_kather5k,
     "databiox": process_databiox,
@@ -656,6 +829,8 @@ TISSUE_REGISTRY = {
     "patchcamelyon": process_patchcamelyon,
     "pannuke": process_pannuke,
     "pannuke_crops": process_pannuke_from_crops,
+    "pannuke_fov": process_pannuke_fov,
+    "nucls_fov": process_nucls_fov,
     "nucls": process_nucls,
     "tcga-til": process_til,
 }

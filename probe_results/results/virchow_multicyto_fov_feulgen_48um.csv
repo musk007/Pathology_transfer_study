@@ -1,0 +1,3 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test,classes_kept
+virchow,multicyto_fov_feulgen_48um,0,0.4988493857932366,0.4941195067009963,0.4816264426112858,0.5180756934716839,0.009615887898037067,0.4748803496187231,0.5134232870440775,row,2714,0.0,0.01,5501,5501,2714,4,4,,altered;intermediate;mature;neutrophil
+virchow,multicyto_fov_feulgen_48um,1,0.458973422035744,0.440411494508444,0.4444894230520953,0.4725773102586535,0.007236042106664976,0.4271259629423629,0.4533096448936119,row,5501,0.0,0.01,2714,2714,5501,4,4,,altered;intermediate;mature;neutrophil

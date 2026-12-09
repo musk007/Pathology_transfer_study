@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+keep,multicyto_feulgen,-1,0.7436630583971664,0.7293767589118199,0.7208724669272201,0.7466498173343412,0.010446599300483606,0.7067049908070924,0.7413165913165913,patient,2,0.0,0.01,12515,12515,1241,4,4,

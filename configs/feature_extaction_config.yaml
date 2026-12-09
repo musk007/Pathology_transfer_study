@@ -1,21 +1,21 @@
 models:
-  # - name: uni
-  #   type: image
+  - name: uni
+    type: image
 
-  # - name: virchow
-  #   type: image
+  - name: virchow
+    type: image
 
-  # - name: gigapath
-  #   type: image
+  - name: gigapath
+    type: image
 
-  # - name: conch
-  #   type: vlm
-
-  - name: keep
+  - name: conch
     type: vlm
 
-  # - name: phikon
-  #   type: image
+  # - name: keep
+  #   type: vlm
+
+  - name: phikon
+    type: image
 
   # - name: dinobloom
   #   type: image
@@ -33,8 +33,8 @@ models:
 
   # - name: cellvit
   #   type: image
-  #   # checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/CellViT-SAM-H-x40.pth # this for cellViT-H
-  #   checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/CellViT-256-x40.pth # this for cellViT-256
+  #   checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/CellViT-SAM-H-x40.pth # this for cellViT-H
+  #   # checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/CellViT-256-x40.pth # this for cellViT-256
 
   # - name: medgemma
   #   type: image
@@ -50,6 +50,14 @@ models:
   #   type: image
   #   checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/UniCAS/UniCAS.pth
 
+  # - name: cytofm
+  #   type: image
+  #   checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/cytofm_weights.pth
+
+  - name: crown
+    type: image
+    checkpoint_path: /home/roba.majzoub/research/scale/encoders/checkpoints/CROWN.pth
+
 
 data:
   # top level only - the level folder (cell-level / tissue-level) is added
@@ -61,13 +69,13 @@ data:
 
     # - key: wbc_attr
     
-    # - key: matek
+    - key: matek
     
     - key: helmholtz
       level: cell
     
-    - key: lld
-      level: cell
+    # - key: lld
+    #   level: cell
     
     # - key: lld
     #   level: tile
@@ -82,7 +90,7 @@ data:
 
     # - key: nucls
 
-    - key: fnac
+    # - key: fnac
 
     # - key: fnac
     #   level: paired_pap
@@ -93,13 +101,46 @@ data:
     # - key: tcga-til
 
     # - key: patchcamelyon
+
+    # - key: pannuke_fov
+    #   level: 16um
+    # - key: pannuke_fov
+    #   level: 32um
+    # - key: pannuke_fov
+    #   level: 48um
+    # - key: nucls_fov
+    #   level: 16um
+    # - key: nucls_fov
+    #   level: 32um
+    # - key: nucls_fov
+    #   level: 48um
+    # - key: multicyto
+    #   level: agnor
+    # - key: multicyto
+    #   level: feulgen
+    # - key: multicyto_fov_agnor
+    #   level: 16um
+    # - key: multicyto_fov_agnor
+    #   level: 32um
+    # - key: multicyto_fov_agnor
+    #   level: 48um
+    # - key: multicyto
+    #   level: pap
+    # - key: breakhis_h
+    # - key: fnac_h
+    # - key: riva_fov
+    #   level: 16um
+    # - key: riva_fov
+    #   level: 32um
+    # - key: riva_fov
+    #   level: 48um
     
 
 output:
-  directory: /l/users/roba.majzoub/scale/features/
+  directory: /l/users/roba.majzoub/scale/crown_features
 
 extraction:
-  batch_size: 16
+  batch_size: 4
   num_workers: 8
   device: cuda
   bag_pool: mean        # only used when a dataset entry sets level: patient

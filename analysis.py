@@ -9,17 +9,21 @@ Step 1 of the registered analysis: headroom, normalisation, dataset inclusion.
 Implements PREREGISTRATION.md sections 2 and 3.
 
 SECTION 2 -- inclusion. A dataset enters the main table only if
-    (a) headroom  = best_encoder_BA - handcrafted_floor_BA >= 0.10
+    (a) headroom  = best_encoder_BA - handcrafted_floor_BA >= 2 x MDD
     (b) range     = max_BA - min_BA  >  MDD
 where MDD is the smallest difference resolvable given that dataset's noise.
-Below (a) a trivial descriptor already solves the task; below (b) the spread
-across encoders is smaller than the measurement error, so ranking encoders
-there is ranking noise.
+Below (a) there is no room above the floor for two resolvable steps
+(floor < middle encoder < best); below (b) the spread across encoders is
+smaller than the measurement error, so ranking encoders there is ranking
+noise. A fixed headroom of 0.05 / 0.10 / 0.15 is reported as a sensitivity
+check only.
 
 SECTION 3 -- normalisation. Raw balanced accuracy is not comparable across
 tasks of different difficulty, so cross-dataset aggregation uses
 
-    N = (BA - floor) / (1 - floor)          clipped at 0
+    N = (BA - floor) / (1 - floor)          not clipped; below-floor counted
+
+with chance-normalised accuracy and within-dataset rank as robustness views.
 
 the fraction of the room above a trivial baseline that the encoder captures.
 Both raw and normalised values are reported, because dividing by (1 - floor)
@@ -38,7 +42,16 @@ import numpy as np
 import pandas as pd
 
 # --- fixed by the pre-registration -------------------------------------------
-HEADROOM_MIN = 0.10
+# Inclusion: headroom must exceed MDD_MULT resolvable steps on that dataset, so
+# there is room above the floor for at least floor < middle encoder < best.
+MDD_MULT = 2
+# Optional absolute floor on headroom (None = off). The MDD rule asks "can
+# encoders be told apart here?"; this asks "is the task already mostly solved
+# by colour/texture?". A large, low-noise, near-saturated dataset can pass the
+# first and fail the second.
+HEADROOM_MIN = None
+# Fixed thresholds reported as a sensitivity check.
+SENSITIVITY = (0.05, 0.10, 0.15)
 FLOOR_MODEL = "handcrafted"
 
 # a single-split MDD resting on fewer than this many bootstrap SEs is reported
@@ -56,6 +69,8 @@ CATEGORY = {
     # "fnac_paired_mgg": "cytology",
     # "fnac_paired_pap": "cytology",
     "fnac": "cytology",
+    "multicyto_agnor": "cytology",
+    "riva_fov_16um": "cytology",   # RIVA has no native-crop version; 16 µm = tightest window
 
     "pannuke": "nuclei",
     "nucls": "nuclei",
@@ -64,16 +79,14 @@ CATEGORY = {
     "databiox": "tissue",
     "kather5k": "tissue",
     "patchcamelyon": "tissue",
-    # the full TCGA-TIL extraction is stored under tcga-til_original; the
-    # short "tcga-til" name holds a truncated run and is hard-excluded below
-    "tcga-til_original": "tissue",
+    
 }
 
 FAMILY = {
     "uni": "histo", "virchow": "histo", "gigapath": "histo", "optimus": "histo",
     "phikon": "histo", "conch": "histo", "keep": "histo",
-    "dinobloom": "cell", "redDino": "cell", "reddino": "cell", "cellvit": "cell",
-    "unicas": "cytology",
+    "dinobloom": "cell", "redDino": "cell", "reddino": "cell", "cellvit": "cell_tissue",
+    "unicas": "cytology", "cytofm": "cytology", "crown": "cytology",
     "biomedclip": "medical", "medgemma": "medical",
     "dinov2": "natural", "siglip2": "natural",
 }
@@ -84,11 +97,17 @@ HARD_EXCLUDE = {
     "lld_tile": "692 test tiles from 13 patients; below useful resolution",
     "tcga-til": "truncated extraction (n_train 4,777 vs 247,822); "
                 "superseded by tcga-til_original",
+    "multicyto_pap": "6 slides; class largely confounded with slide",
+    "multicyto_feulgen": "two slide groups only (one slide + pooled unnamed tiles)",
 }
 
 ANALYSIS_EXCLUDE = {
     "fnac_paired_mgg",
     "fnac_paired_pap",
+    "breakhis_h",          # hematoxylin-only controls: preparation analysis
+    "fnac_h",              # contains MGG smears; superseded by fnac_pap_h
+    "fnac_pap",
+    "fnac_pap_h",
 }
 
 
@@ -149,7 +168,9 @@ def diagnostics(enc, floor):
         f = floor.get(ds, np.nan)
         mdd, src, n_mdd = mdd_for(g)
         n_cls = g["n_classes_test"].dropna()
-        chance = 1.0 / n_cls.iloc[0] if len(n_cls) else np.nan
+        # max over folds, as in the table scripts: a fold missing a class
+        # must not change the dataset's chance level
+        chance = 1.0 / n_cls.max() if len(n_cls) else np.nan
 
         head = per_model.max() - f if np.isfinite(f) else np.nan
         rng = per_model.max() - per_model.min()
@@ -160,15 +181,19 @@ def diagnostics(enc, floor):
             verdict, why = "excluded", "no category assigned"
         elif not np.isfinite(f):
             verdict, why = "no floor", "handcrafted features missing"
-        elif head < HEADROOM_MIN:
+        elif not np.isfinite(mdd):
+            verdict, why = "excluded", f"MDD not estimable ({src})"
+        elif HEADROOM_MIN is not None and head < HEADROOM_MIN:
             verdict, why = "excluded", f"headroom {head:.3f} < {HEADROOM_MIN}"
-        elif np.isfinite(mdd) and rng <= mdd:
+        elif head < MDD_MULT * mdd:
+            verdict, why = "excluded", (f"headroom {head:.3f} < "
+                                        f"{MDD_MULT} x MDD {mdd:.3f}")
+        elif rng <= mdd:
             verdict, why = "excluded", f"range {rng:.3f} <= MDD {mdd:.3f}"
         else:
-            near = head < HEADROOM_MIN + 0.02
-            verdict = "included (near-threshold)" if near else "included"
-            why = f"headroom {head:.3f}, range {rng:.3f}" + (
-                f" > MDD {mdd:.3f}" if np.isfinite(mdd) else "")
+            verdict = "included"
+            why = (f"headroom {head:.3f} = {head / mdd:.1f} x MDD {mdd:.3f}; "
+                   f"range {rng:.3f}")
             if src.endswith("(thin)"):
                 why += f"; MDD from {n_mdd} encoder SE(s) only"
 
@@ -178,49 +203,76 @@ def diagnostics(enc, floor):
             "chance": chance, "floor": f,
             "best": per_model.max(), "worst": per_model.min(),
             "headroom": head, "range": rng, "mdd": mdd, "mdd_source": src,
-            "mdd_n": n_mdd, "verdict": verdict, "reason": why,
+            "mdd_n": n_mdd,
+            "headroom_over_mdd": head / mdd if np.isfinite(mdd) and mdd > 0 else np.nan,
+            # MDD on the normalised scale, so resolvability is judged the same way
+            "mdd_norm": mdd / (1 - f) if np.isfinite(f) and f < 1 else np.nan,
+            # sensitivity: would the dataset pass a fixed headroom threshold?
+            **{f"pass_h{t:.2f}": bool(np.isfinite(head) and head >= t)
+               for t in SENSITIVITY},
+            "verdict": verdict, "reason": why,
         })
     return pd.DataFrame(rows).sort_values(["category", "dataset"])
 
 
-def normalise(enc, floor):
-    """N = (BA - floor) / (1 - floor), clipped at 0."""
+def normalise(enc, floor, chance):
+    """
+    N = (BA - floor) / (1 - floor), NOT clipped: clipping would hide encoders
+    below the floor and bias averages upward; they are counted instead.
+    Two robustness views of the same scores are added alongside:
+      norm_chance = (BA - 1/K) / (1 - 1/K)
+      rank        = rank within the dataset (1 = best)
+    """
     d = enc.groupby(["model", "dataset"])["balanced_acc"].mean().reset_index()
     d["floor"] = d["dataset"].map(floor)
-    d["norm"] = ((d["balanced_acc"] - d["floor"]) / (1 - d["floor"])).clip(lower=0)
+    d["norm"] = (d["balanced_acc"] - d["floor"]) / (1 - d["floor"])
+    d["below_floor"] = d["balanced_acc"] < d["floor"]
+    c = d["dataset"].map(chance)
+    d["norm_chance"] = (d["balanced_acc"] - c) / (1 - c)
+    d["rank"] = d.groupby("dataset")["balanced_acc"].rank(ascending=False,
+                                                          method="average")
     d["category"] = d["dataset"].map(CATEGORY)
     d["family"] = d["model"].map(FAMILY)
     return d
 
 
-def category_gaps(norm, keep, n_boot=2000, seed=0):
+def category_gaps(norm, keep, fam_a="histo", fam_b="natural", cats=None,
+                  n_boot=2000, seed=0):
     """
-    Histo-FM minus natural-image gap per category, raw and normalised, with a
-    bootstrap CI over the datasets in the category. Reported both ways because
-    the normalisation amplifies datasets whose floor is close to ceiling.
+    fam_a minus fam_b gap per category (default: histo minus natural-image),
+    raw and normalised, with a bootstrap CI over the datasets in the category.
     """
     d = norm[norm["dataset"].isin(keep)]
+    if cats is not None:
+        d = d[d["category"].isin(cats)]
     rng = np.random.default_rng(seed)
     rows = []
     for cat, g in d.groupby("category"):
-        per_ds_raw, per_ds_norm = [], []
+        per_ds = []
         for ds, gg in g.groupby("dataset"):
-            h = gg[gg.family == "histo"]["balanced_acc"].mean()
-            n = gg[gg.family == "natural"]["balanced_acc"].mean()
-            hn = gg[gg.family == "histo"]["norm"].mean()
-            nn = gg[gg.family == "natural"]["norm"].mean()
-            if np.isfinite(h) and np.isfinite(n):
-                per_ds_raw.append(h - n)
-                per_ds_norm.append(hn - nn)
-        if not per_ds_raw:
+            H, Nt = gg[gg.family == fam_a], gg[gg.family == fam_b]
+            if len(H) and len(Nt):
+                per_ds.append({
+                    "raw": H["balanced_acc"].mean() - Nt["balanced_acc"].mean(),
+                    "norm": H["norm"].mean() - Nt["norm"].mean(),
+                    "chance": H["norm_chance"].mean() - Nt["norm_chance"].mean(),
+                    # positive = histo ranked better (lower rank number)
+                    "rank": Nt["rank"].mean() - H["rank"].mean(),
+                })
+        if not per_ds:
             continue
-        a, b = np.array(per_ds_raw), np.array(per_ds_norm)
+        p = pd.DataFrame(per_ds)
+        b = p["norm"].to_numpy()
         bo = b[rng.integers(0, len(b), (n_boot, len(b)))].mean(axis=1)
         rows.append({
-            "category": cat, "n_datasets": len(a),
-            "gap_raw": a.mean(), "gap_norm": b.mean(),
+            "category": cat, "n_datasets": len(p),
+            "gap_raw": p["raw"].mean(), "gap_norm": b.mean(),
             "norm_lo": np.percentile(bo, 2.5), "norm_hi": np.percentile(bo, 97.5),
             "per_dataset_norm_min": b.min(), "per_dataset_norm_max": b.max(),
+            "gap_chance_norm": p["chance"].mean(), "gap_rank": p["rank"].mean(),
+            # same sign under all three views -> conclusion not normalisation-driven
+            "sign_agrees": bool(len({np.sign(b.mean()), np.sign(p["chance"].mean()),
+                                     np.sign(p["rank"].mean())}) == 1),
         })
     order = {"cells": 0, "cytology": 1, "nuclei": 2, "tissue": 3}
     return pd.DataFrame(rows).sort_values("category", key=lambda s: s.map(order))
@@ -264,7 +316,7 @@ if __name__ == "__main__":
     enc = df_analysis[df_analysis.model != FLOOR_MODEL].copy()
 
     diag = diagnostics(enc, floor)
-    norm = normalise(enc, floor)
+    norm = normalise(enc, floor, diag.set_index("dataset")["chance"])
     keep = diag.loc[diag.verdict.str.startswith("included"), "dataset"]
     gaps = category_gaps(norm, set(keep))
 
@@ -274,8 +326,21 @@ if __name__ == "__main__":
     print("DATASET DIAGNOSTICS  (pre-registration section 2)")
     print("=" * 100)
     print(diag[["dataset", "category", "chance", "floor", "best", "headroom",
-                "range", "mdd", "mdd_source", "verdict"]]
+                "range", "mdd", "headroom_over_mdd", "mdd_source", "verdict"]]
           .round(3).to_string(index=False))
+
+    # sensitivity: does a fixed headroom threshold change the included set?
+    inc = diag.verdict.str.startswith("included")
+    cat = diag.dataset.isin(CATEGORY)
+    print(f"\nsensitivity (rule: headroom >= {MDD_MULT} x MDD; {int(inc.sum())} included):")
+    for t in SENSITIVITY:
+        p = diag[f"pass_h{t:.2f}"]
+        print(f"  fixed H >= {t:.2f}: {int((p & cat).sum())}/{int(cat.sum())} pass; "
+              f"differ from rule: {sorted(diag.loc[cat & (p != inc), 'dataset'])}")
+
+    kept = norm[norm["dataset"].isin(diag.loc[inc, "dataset"])]
+    print(f"\nencoder-dataset pairs below the floor (included datasets): "
+          f"{int(kept['below_floor'].sum())}/{len(kept)}")
 
     print(f"\nincluded: {len(keep)}/{len(diag)}")
     for _, r in diag[~diag.verdict.str.startswith("included")].iterrows():
@@ -299,5 +364,20 @@ if __name__ == "__main__":
     norm.to_csv(os.path.join(args.out_dir, "normalised_scores.csv"), index=False)
     gaps.to_csv(os.path.join(args.out_dir, "category_gaps.csv"), index=False)
 
-    print(f"\n-> {args.out_dir}/dataset_diagnostics.csv, "
-          "normalised_scores.csv, category_gaps.csv")
+    # matched specialist vs histopathology FMs, on the specialist's own material
+    matched = pd.concat([
+        category_gaps(norm, set(keep), "cell", "histo", cats=["cells"]).assign(contrast="cell - histo"),
+        category_gaps(norm, set(keep), "cytology", "histo", cats=["cytology"]).assign(contrast="cytology - histo"),
+    ])
+    matched.to_csv(os.path.join(args.out_dir, "category_gaps_matched.csv"), index=False)
+    print("\nMATCHED SPECIALIST vs HISTO (on the specialist's own material)")
+    print(matched.round(3).to_string(index=False))
+    sens = pd.concat([
+        category_gaps(norm, set(keep) - {"riva_fov_16um"}, cats=["cytology"])
+            .assign(contrast="histo - natural, without RIVA"),
+        category_gaps(norm, set(keep) - {"helmholtz_cell", "matek"}, "cell", "histo", cats=["cells"])
+            .assign(contrast="cell - histo, without DinoBloom-contaminated sets"),
+    ])
+    sens.to_csv(os.path.join(args.out_dir, "category_gaps_sensitivity.csv"), index=False)
+    print("\nSENSITIVITY")
+    print(sens.round(3).to_string(index=False))

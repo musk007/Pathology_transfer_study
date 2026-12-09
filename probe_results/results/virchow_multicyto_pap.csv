@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+virchow,multicyto_pap,-1,0.8922990571614529,0.8419932793166259,0.5957132298595713,0.9526602507586795,0.1268033260320845,0.499973390638276,0.9488220011287892,patient,6,0.0,0.001,10157,10157,1725,2,2,

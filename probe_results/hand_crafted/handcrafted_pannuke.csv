@@ -1,4 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
-handcrafted,pannuke,1,0.6141820498734447,0.498986101242787,10.0,126526,53000,63218,5,5,
-handcrafted,pannuke,2,0.6142525772013151,0.49792607139312955,1.0,129872,53000,59872,5,5,
-handcrafted,pannuke,3,0.6157826149665531,0.5109986820025674,1000.0,123090,53000,66654,5,5,

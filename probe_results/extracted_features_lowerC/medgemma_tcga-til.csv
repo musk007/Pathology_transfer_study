@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
-medgemma,tcga-til,-1,0.9013297141726608,0.8570805714932495,0.8746030131464526,0.9221315854973935,0.012418463777233392,0.8144917277746158,0.8910239813567844,patient,429,0.0,0.001,247822,53000,56275,2,2,

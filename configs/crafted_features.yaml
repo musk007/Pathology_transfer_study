@@ -14,31 +14,71 @@ data:
 
   datasets:
     # -------- dissociated single cells
-    - key: acevedo
-    - key: wbc_attr
-    - key: matek
-    - key: helmholtz
-      level: cell
-    - key: lld
-      level: cell
+    # - key: acevedo
+    # - key: wbc_attr
+    # - key: matek
+    # - key: helmholtz
+    #   level: cell
+    # - key: lld
+    #   level: cell
 
-    # -------- dissociated cell clusters (cytology)
-    - key: fnac
-    - key: fnac
-      level: paired_mgg
-    - key: fnac
-      level: paired_pap
+    # -------- cytology
+    # - key: fnac
+    # - key: fnac
+    #   level: paired_mgg
+    # - key: fnac
+    #   level: paired_pap
+    # - key: multicyto
+    #   level: agnor
+    - key: multicyto_fov
+      level: agnor_16um
+    - key: multicyto_fov
+      level: agnor_32um
+    - key: multicyto_fov
+      level: agnor_48um
+    - key: riva_fov
+      level: 16um
+    - key: riva_fov
+      level: 32um
+    - key: riva_fov
+      level: 48um
+
+    # - key: multicyto_fov_agnor
+    #   level: 16um
+    # - key: multicyto_fov_feulgen
+    #   level: 32um
+    # - key: multicyto_fov_feulgen
+    #   level: 48um
 
     # -------- sectioned nuclei
-    - key: pannuke
-    - key: nucls
+    # - key: pannuke
+    # - key: nucls
+    # - key: pannuke_fov
+    #   level: 16um
+    # - key: pannuke_fov
+    #   level: 32um
+    # - key: pannuke_fov
+    #   level: 48um
+    # - key: nucls_fov
+    #   level: 16um
+    # - key: nucls_fov
+    #   level: 32um
+    # - key: nucls_fov
+    #   level: 48um
 
     # -------- sectioned tissue
+    # - key: breakhis
+    # - key: databiox
+    # - key: kather5k
+    # - key: patchcamelyon
+    # - key: tcga-til
+      # level: original        # only if tcga-til_original.csv exists
+
+    # -------- preparation controls (hematoxylin-only)
     - key: breakhis
-    - key: databiox
-    - key: kather5k
-    - key: patchcamelyon
-    - key: tcga-til
+      level: h
+    - key: fnac
+      level: h
 
 output:
   directory: /l/users/roba.majzoub/scale/handCrafted

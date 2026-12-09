@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
-siglip2,wbc_attr,-1,0.9801410951815699,0.9791329374172907,0.1,7199,7199,3099

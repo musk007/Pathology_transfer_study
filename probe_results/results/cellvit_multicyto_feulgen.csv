@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+cellvit,multicyto_feulgen,-1,0.7720948846299481,0.7556214561467252,0.7471021379731799,0.7755054799697657,0.011479336347909954,0.7326073969818895,0.7681885500991956,patient,2,0.0,0.01,12515,12515,1241,4,4,

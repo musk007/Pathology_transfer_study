@@ -64,10 +64,10 @@ TISSUE_ONLY = {
               "ductal_epithelium", "mitotic_figure", "apoptotic_body"},
     "pannuke": {"neoplastic", "connective", "epithelial", "dead"},
 }
-MIN_CLASS_COUNT = 100          # classes below this are excluded before analysis
+MIN_PER_FOLD = 20              # same rule as linear_probe.py: >= 20 in every fold         
 MATERIAL = 0.05
 
-CELL_ENCODERS = {"dinobloom", "redDino", "reddino", "cellvit"}
+CELL_ENCODERS = {"dinobloom", "redDino", "reddino"}
 TISSUE_FMS = {"uni", "virchow", "gigapath", "optimus", "phikon", "conch", "keep"}
 
 
@@ -98,10 +98,14 @@ def load(path, normalize=True):
             "folds": np.asarray(d.get("folds", [-1] * len(X)))}
 
 
-def drop_rare_classes(d, min_count=MIN_CLASS_COUNT):
-    counts = pd.Series(d["y"]).value_counts()
-    keep = set(counts[counts >= min_count].index)
-    dropped = sorted(set(counts.index) - keep)
+def drop_rare_classes(d, min_per_fold=MIN_PER_FOLD, seed=0):
+    """Same rule as linear_probe.py: keep a class only if it has at least
+    min_per_fold samples in every test fold."""
+    folds = folds_of(d, seed)
+    counts = pd.DataFrame({c: [(d["y"][te] == c).sum() for te in folds]
+                           for c in set(d["y"])})
+    keep = set(counts.columns[(counts >= min_per_fold).all()])
+    dropped = sorted(set(d["y"]) - keep)
     m = np.isin(d["y"], list(keep))
     out = {k: (v[m] if isinstance(v, np.ndarray) and len(v) == len(m) else v)
            for k, v in d.items()}

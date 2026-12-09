@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
-dinobloom,acevedo,-1,0.98886659049194,0.9863685862062814,0.01,12946,12946,4146

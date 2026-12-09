@@ -370,7 +370,7 @@ def build_unicas(checkpoint_path):
         'embed_dim': 1024, 
         'depth': 24, 
         'num_heads': 16, 
-        'init_values': 1e-05, 
+        'init_values': 1e-5, 
         'mlp_ratio': 2.671875 * 2, 
         'mlp_layer': functools.partial(
             timm.layers.mlp.GluMlp, gate_last=False
@@ -394,6 +394,7 @@ def build_unicas(checkpoint_path):
         transforms.ToTensor(),
         transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
     ])
+    
 
     print("*"*12)
     print("UniCAS successfully created ....")
@@ -401,6 +402,68 @@ def build_unicas(checkpoint_path):
     print("*"*12)
     return model, transform
 
+
+#######   CytoFM  (iBOT ViT-B/16; weights from the authors' Google Drive link)
+def build_cytofm(checkpoint_path, key="teacher"):
+    model = timm.create_model("vit_base_patch16_224", pretrained=False, num_classes=0)
+
+    import numpy as np
+    with torch.serialization.safe_globals([np.core.multiarray.scalar, np.dtype]):
+        ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+        state_dict = ckpt.get(key, ckpt) if isinstance(ckpt, dict) else ckpt
+        # iBOT wraps the ViT as 'backbone.' (and DDP adds 'module.')
+        state_dict = {k.replace("module.", "", 1).replace("backbone.", "", 1): v
+                    for k, v in state_dict.items()
+                    if not k.split(".")[0] in ("head",) and "head." not in k[:12]}
+
+    missing, unexpected = model.load_state_dict(state_dict, strict=False)
+    print("Missing keys:", missing)
+    print("Unexpected keys:", unexpected)          # iBOT's 'masked_embed' is expected here
+    assert len(missing) == 0, f"CytoFM weights did not load: {len(missing)} missing keys"
+
+    transform = transforms.Compose([
+        transforms.Resize((224, 224), interpolation=transforms.InterpolationMode.BICUBIC),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
+    ])
+
+    print("*"*12)
+    print("CytoFM successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
+    print("*"*12)
+    return model, transform
+
+
+#######   CROWN  (DINOv2 ViT-L/16; gated weights: huggingface.co/LexieK/Crown)
+def build_crown(checkpoint_path):
+    # same args as the authors' vit_large(...) in the CROWN README
+    model = torch.hub.load(
+        "facebookresearch/dinov2", "dinov2_vitl14", pretrained=False,
+        patch_size=16, img_size=224, init_values=1.0,
+        block_chunks=4, ffn_layer="swiglufused",
+    )
+    state_dict = torch.load(checkpoint_path, map_location="cpu")
+    model.load_state_dict(state_dict, strict=True)     # authors load strictly
+
+    # authors' preprocessing: no mean/std normalisation
+    # transform = transforms.Compose([
+    #     transforms.Resize(224, interpolation=transforms.InterpolationMode.BICUBIC),
+    #     transforms.CenterCrop(224),
+    #     transforms.ToTensor(),
+    # ])
+
+    transform = transforms.Compose([
+        transforms.Resize(224, interpolation=transforms.InterpolationMode.BICUBIC),
+        transforms.CenterCrop(224),
+        transforms.ToTensor(),
+        transforms.Normalize(mean=(0.485, 0.456, 0.406), std=(0.229, 0.224, 0.225)),
+    ])
+
+    print("*"*12)
+    print("CROWN successfully created ....")
+    print(sum(p.numel() for p in model.parameters()) / 1e6, "M")
+    print("*"*12)
+    return model, transform
 
 
 
@@ -420,6 +483,8 @@ MODEL_REGISTRY = {
     "dinov2": build_dinov2,
     "siglip2": build_siglip,
     "unicas": build_unicas,
+    "cytofm": build_cytofm,
+    "crown": build_crown,
 }
 
 def model_constructor(model_name, **kwargs):
@@ -466,10 +531,10 @@ def model_constructor(model_name, **kwargs):
 # print("\n")
 # _, _, transform = model_constructor(model_name='biomedclip')   # successful
 # print(transform)
-# print("****"*10)
-# print("\n")
-# _, _, transform = model_constructor(model_name='keep')   # successful
-# print(transform)
+# # print("****"*10)
+# # print("\n")
+# # _, _, transform = model_constructor(model_name='keep')   # successful
+# # print(transform)
 # print("****"*10)
 # print("\n")
 # _, transform = model_constructor(model_name='optimus')   # successful
@@ -482,20 +547,30 @@ def model_constructor(model_name, **kwargs):
 # print(transform)
 # print("****"*10)
 # print("\n")
-# _, transform = model_constructor(model_name='medgemma')   # successful
-# print(transform)
-# print("****"*10)
-# print("\n")
+# # _, transform = model_constructor(model_name='medgemma')   # successful
+# # print(transform)
+# # print("****"*10)
+# # print("\n")
 # _, transform = model_constructor(model_name='dinov2')   # successful
 # print(transform)
 # print("****"*10)
 # print("\n")
-# _, transform = model_constructor(model_name='siglip2')   # successful
+# # _, transform = model_constructor(model_name='siglip2')   # successful
+# # print(transform)
+# # print("****"*10)
+# # print("\n")
+
+# _, transform = model_constructor(model_name='unicas', checkpoint_path="/home/roba.majzoub/research/scale/encoders/checkpoints/UniCAS/UniCAS.pth")   # successful
 # print(transform)
 # print("****"*10)
 # print("\n")
 
-# _, transform = model_constructor(model_name='unicas')   # successful
+# _, transform = model_constructor(model_name='cytofm', checkpoint_path="/home/roba.majzoub/research/scale/encoders/checkpoints/cytofm_weights.pth")   # successful
+# print(transform)
+# print("****"*10)
+# print("\n")
+
+# _, transform = model_constructor(model_name='crown', checkpoint_path="/home/roba.majzoub/research/scale/encoders/checkpoints/CROWN.pth")   # successful
 # print(transform)
 # print("****"*10)
 # print("\n")

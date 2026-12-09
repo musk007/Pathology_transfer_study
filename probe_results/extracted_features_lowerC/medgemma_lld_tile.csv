@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
-medgemma,lld_tile,-1,0.7190150037954383,0.7014942505692604,0.5894260964836631,0.928197757468657,0.10615940155065623,0.5248919211680223,0.9153916051520055,patient,13,0.666,0.01,1677,1677,692,5,5,

@@ -62,7 +62,50 @@ def inner_cv(groups, n_splits=4, seed=0):
         return StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=seed)
     return StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
 
+MIN_PER_FOLD = 20                              # fixed before any FoV probe was run
+# FOV_RE = re.compile(r"_fov_.*\d+um$")          # rule applies to the scale datasets only
+FOV_RE = re.compile(r"_fov_.*\d+um$|^nucls$")   # rule applies to the scale datasets only
 
+
+def filter_rare_classes(d, min_per_fold=MIN_PER_FOLD, seed=0):
+    """Keep classes with >= min_per_fold instances in EVERY test fold.
+
+    The partition is fixed first (official folds, fold splits, or the same
+    5-fold CV evaluate() would generate on the full data), then rare-class rows
+    are removed from it, so filtering never changes which fold a row is in.
+    The partition is the same at every FoV, so the kept classes are too.
+    Datasets with an official test split keep it; the rule is then applied
+    to the test set only.
+    """
+    if (d["folds"] >= 0).any():
+        fold = d["folds"].copy()
+    elif len(set(d["splits"])) and all(re.fullmatch(r"fold\d+", s) for s in set(d["splits"])):
+        fold = np.array([int(s[4:]) for s in d["splits"]])
+    elif (d["splits"] == "test").any():        # official split: apply the rule to the test set
+        te = d["splits"] == "test"
+        kept = sorted(str(c) for c in set(d["y"]) if ((d["y"] == c) & te).sum() >= min_per_fold)
+        m = np.isin(d["y"], kept)
+        out = {k: v[m] for k, v in d.items()}  # folds stay -1 -> evaluate keeps the official split
+        print(f"  test-split rule (>= {min_per_fold} in test): kept {kept}; "
+              f"dropped {sorted(set(d['y']) - set(kept))}; {int((~m).sum())} rows removed")
+        return out, kept
+    else:                                      # generated CV, materialised here
+        fold = np.full(len(d["y"]), -1)
+        cv = inner_cv(d["groups"], n_splits=5, seed=0)
+        arg = (d["X"], d["y"], d["groups"]) if isinstance(cv, StratifiedGroupKFold) \
+            else (d["X"], d["y"])
+        for k, (_, te) in enumerate(cv.split(*arg)):
+            fold[te] = k
+
+    ks = sorted(set(fold[fold >= 0]))
+    kept = sorted(str(c) for c in set(d["y"])
+                  if min(((d["y"] == c) & (fold == k)).sum() for k in ks) >= min_per_fold)
+    m = np.isin(d["y"], kept)
+    out = {k: v[m] for k, v in d.items()}
+    out["folds"] = fold[m]                     # evaluate() then takes the fold branch
+    print(f"  per-fold rule (>= {min_per_fold} in every fold): kept {kept}; "
+          f"dropped {sorted(set(d['y']) - set(kept))}; {int((~m).sum())} rows removed")
+    return out, kept
 
 def probe(X_tr, y_tr, g_tr, X_te, y_te, g_te=None, seed=0, max_search_n=53000):
     pipe = make_pipeline(
@@ -110,6 +153,9 @@ def evaluate(path, seed=0):
     d = load(path)
     name = os.path.basename(path).replace(".pt", "")
     model, dataset = name.split("_", 1)
+    kept = None
+    if MIN_PER_FOLD and FOV_RE.search(dataset):
+        d, kept = filter_rare_classes(d)
     rows = []
  
     if (d["folds"] >= 0).any():                       # breakhis, databiox, helmholtz
@@ -162,6 +208,10 @@ def evaluate(path, seed=0):
             print(f"missing_in_test : {r['missing_in_test']}")
             rows.append({"model": model, "dataset": dataset, "fold": k, **r})
             print(f"  fold {k}: bal_acc {r['balanced_acc']:.3f} (C={r['best_C']})")
+
+    if kept is not None:
+        for r in rows:
+            r["classes_kept"] = ";".join(kept)
     return rows
  
  

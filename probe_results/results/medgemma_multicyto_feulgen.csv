@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+medgemma,multicyto_feulgen,-1,0.7820654949740673,0.7699075497929568,0.7655797251148502,0.8039777021919879,0.013214944320759871,0.7504522681886658,0.7921044303195967,patient,2,0.0,0.01,12515,12515,1241,4,4,

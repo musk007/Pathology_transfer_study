@@ -1,0 +1,2 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test
+cellvit,multicyto_pap,-1,0.8999361091041541,0.8439519255621608,0.6606186279240868,0.9529061835865358,0.11064079741957578,0.5210056018247781,0.9484137012106871,patient,6,0.0,0.1,10157,10157,1725,2,2,

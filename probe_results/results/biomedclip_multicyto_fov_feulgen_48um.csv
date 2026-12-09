@@ -1,0 +1,3 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test,classes_kept
+biomedclip,multicyto_fov_feulgen_48um,0,0.5319919306016923,0.514979426555491,0.5126628311564575,0.5515712648268035,0.01000211311512396,0.4962563492359081,0.5349058248348081,row,2714,0.0,100,5501,5501,2714,4,4,,altered;intermediate;mature;neutrophil
+biomedclip,multicyto_fov_feulgen_48um,1,0.45683506096112514,0.4352365440559758,0.4411486957970205,0.47177325435755096,0.007710125245133327,0.42135521557045064,0.4481033180843462,row,5501,0.0,10,2714,2714,5501,4,4,,altered;intermediate;mature;neutrophil

@@ -20,7 +20,12 @@ datasets:
   # - pannuke
   # - pannuke_crops
   # - tcga-til
-  - fnac
+  # - fnac
+  # - pannuke_fov
+  # - nucls_fov
+  # - multicyto
+  - riva_fov
+
 
 # optional per-dataset keyword arguments passed to the processing function
 options:
@@ -33,4 +38,16 @@ options:
     min_area: 20
     write_crops: false
   nucls:
-    splits_dir: /path/to/train_test_splits
+    splits_dir: /l/users/roba.majzoub/scale/tissue-level/NuCLS/train_test_splits   # adjust to your path
+  nucls_fov:
+    splits_dir: /l/users/roba.majzoub/scale/tissue-level/NuCLS/train_test_splits
+  multicyto:
+    fold_stains: [agnor, feulgen, pap]
+    n_folds: {agnor: 5, feulgen: 2, pap: 3}
+  multicyto_fov:
+    fovs: [16, 32, 48]
+    out_mpp: 0.25
+    fold_stains: [agnor, feulgen, pap]
+    n_folds: {agnor: 5, feulgen: 2, pap: 3}
+  riva_fov:
+       riva_dir: /l/users/roba.majzoub/scale/cell-level/riva

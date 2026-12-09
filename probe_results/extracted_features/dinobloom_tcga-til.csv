@@ -1,2 +1,0 @@
-model,dataset,fold,balanced_acc,macro_f1,best_C,n_train,n_search,n_test
-dinobloom,tcga-til,-1,0.904052662237949,0.8653357646839263,0.001,247822,53000,56275

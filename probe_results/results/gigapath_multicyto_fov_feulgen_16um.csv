@@ -1,0 +1,3 @@
+model,dataset,fold,balanced_acc,macro_f1,ba_lo,ba_hi,ba_se,f1_lo,f1_hi,boot_unit,n_boot_units,boot_class_dropout,best_C,n_train,n_search,n_test,n_classes_test,n_classes_train,missing_in_test,classes_kept
+gigapath,multicyto_fov_feulgen_16um,0,0.6924399521775767,0.6805147169808796,0.6774276908286827,0.7091409155608815,0.008273306606924569,0.6622657903844501,0.6999835867080719,row,2714,0.0,0.001,5501,5501,2714,4,4,,altered;intermediate;mature;neutrophil
+gigapath,multicyto_fov_feulgen_16um,1,0.6364586542741486,0.5951089877722171,0.6214409173493789,0.6503610570339877,0.007270997613945873,0.5822884462162485,0.6073876910337033,row,5501,0.0,0.001,2714,2714,5501,4,4,,altered;intermediate;mature;neutrophil
