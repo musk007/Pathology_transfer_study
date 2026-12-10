@@ -6,19 +6,19 @@
 \toprule
 \textbf{Contrast} & \textbf{Category} & $n$ & $\Delta\mathcal{N}$ [95\% CI] & \textbf{Views agree} \\
 \midrule
-\multirow{4}{*}{Histo $-$ Natural} & Tissue & 4 & 0.182 [0.077, 0.289] & \checkmark \\
- & Nuclei & 2 & 0.057 [0.008, 0.106] & \checkmark \\
- & Cells & 5 & 0.046 [0.010, 0.075] & \checkmark \\
- & Cytology & 3 & 0.012 [$-$0.039, 0.071] & $\times$ \\
+\multirow{4}{*}{Histo $-$ Natural} & Tissue & 4 & 0.182 [0.057, 0.340] & \checkmark \\
+ & Nuclei & 2 & 0.057 (0.008, 0.106)$^\dagger$ & \checkmark \\
+ & Cells & 5 & 0.046 [$-$0.020, 0.100] & \checkmark \\
+ & Cytology & 3 & 0.012 [$-$0.053, 0.101] & $\times$ \\
 \midrule
-Cell $-$ Histo & Cells & 5 & 0.066 [$-$0.007, 0.140] & \checkmark \\
-Cytology $-$ Histo & Cytology & 3 & $-$0.040 [$-$0.192, 0.057] & $\times$ \\
+Cell $-$ Histo & Cells & 5 & 0.066 [$-$0.024, 0.171] & \checkmark \\
+Cytology $-$ Histo & Cytology & 3 & $-$0.040 [$-$0.180, 0.067] & $\times$ \\
 \midrule
 \multicolumn{5}{@{}l}{\textit{Sensitivity}} \\
-Histo $-$ Natural & Cytology w/o RIVA & 2 & 0.037 [0.003, 0.071] & \checkmark \\
-Cell $-$ Histo & Cells w/o AML-LMU, AML-MLL & 3 & 0.059 [$-$0.016, 0.167] & \checkmark \\
+Histo $-$ Natural & Cytology w/o RIVA & 2 & 0.037 (0.003, 0.071)$^\dagger$ & \checkmark \\
+Cell $-$ Histo & Cells w/o AML-LMU, AML-MLL & 3 & 0.059 [$-$0.057, 0.189] & \checkmark \\
 \bottomrule
 \end{tabular}
-\caption{Difference in floor-normalized B-Acc ($\mathcal{N}$) between encoder families, averaged over the datasets in each category (bootstrap CI over datasets). Views agree: same sign under floor-normalized, chance-normalized and rank views. Cell family: DinoBloom and RedDino.}
+\caption{Difference in floor-normalized B-Acc ($\mathcal{N}$) between encoder families, (95\% CI from a hierarchical bootstrap over datasets, folds and encoders within each family; $^\dagger$range of the two per-dataset values, as $n=2$ is too few for a pooled interval). Views agree: same sign under floor-normalized, chance-normalized and rank views. Cell family: DinoBloom and RedDino.}
 \label{tab:gaps}
 \end{table}

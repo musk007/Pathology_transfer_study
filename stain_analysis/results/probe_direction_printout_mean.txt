@@ -1,0 +1,12 @@
+median over encoders of the per-encoder mean over folds:
+cos_cross        0.036
+half_breakhis    0.330
+half_fnac        0.268
+cos_corrected    0.080
+
+pooled over 17 encoders (folds as units, 95% t-CI):
+  cos_cross      +0.034 [+0.023, +0.046]
+  half_breakhis  +0.368 [+0.292, +0.445]
+  half_fnac      +0.261 [+0.235, +0.288]
+  cos_corrected  +0.047 [-0.047, +0.140]
+  chance (random directions): 0 +/- 0.032

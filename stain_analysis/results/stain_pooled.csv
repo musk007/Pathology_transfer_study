@@ -1,0 +1,2 @@
+n_patients,n_encoders,mean_delta,median_delta,ci_lo,ci_hi,wilcoxon_p,n_favour_mgg,n_favour_pap,n_tie
+68,17,0.03858736130407812,0.02553104575163398,-0.018022133466230276,0.09703781955375333,0.26216370385125864,37,31,0
